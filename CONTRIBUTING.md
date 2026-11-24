@@ -10,23 +10,21 @@ Thank you for your interest in contributing! This document provides guidelines f
    cd <repository>
    ```
 
-2. **Install dependencies** (Node 22.12+; pnpm is pinned in `package.json`)
+2. **Install dependencies** (Node 22.13+ and npm)
    ```bash
-   corepack enable pnpm
-   corepack install
-   pnpm install --frozen-lockfile
+   npm ci
    ```
 
-   Use pnpm for dependency changes and commit the updated `pnpm-lock.yaml`. Other package managers are rejected during installation.
+   Dependencies use exact versions. Commit the updated `package-lock.json` with any change.
 
 3. **Build the project**
    ```bash
-   pnpm run build
+   npm run build
    ```
 
 4. **Run in development mode**
    ```bash
-   pnpm run dev input.docx output.docx --from en --to es
+   npm run dev -- input.docx output.docx --from en --to es
    ```
 
 ## Code Style
@@ -53,7 +51,7 @@ src/
 ## Testing
 
 Before submitting a pull request:
-1. Ensure the project builds successfully: `pnpm run build`
+1. Ensure the project builds successfully: `npm run build`
 2. Test your changes with sample DOCX files
 3. Verify TypeScript compilation produces no errors
 

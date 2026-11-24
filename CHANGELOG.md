@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Switch from pnpm to npm with exact dependency versions and a committed `package-lock.json`.
+- Replace the native `sqlite3` package with Node's built-in `node:sqlite`; Node 22.13 or newer is required.
+- Pin older dependency releases that have no known advisories.
+
 ### Fixed
 - Resolve all remaining engine backlog findings: preserve note references, text boxes, content controls, field instructions, symbols, tabs and literal tag text.
 - Send raw plain text to providers, repair spaced markers and restore source whitespace around breaks.

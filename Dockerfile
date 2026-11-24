@@ -1,13 +1,10 @@
 FROM node:24-bookworm-slim AS build
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-# Corepack selects the exact pnpm version pinned in package.json.
-RUN npm install --global corepack@0.34.6 && corepack enable pnpm && corepack install
-RUN pnpm install --frozen-lockfile
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
 COPY tsconfig.json ./
 COPY src ./src
-RUN pnpm run build && pnpm prune --prod
+RUN npm run build && npm prune --omit=dev
 
 FROM node:24-bookworm-slim
 ENV NODE_ENV=production PORT=3000 DB_PATH=/data/app.db OUTPUT_DIR=/data/outputs NODE_OPTIONS=--max-old-space-size=512

@@ -1,4 +1,4 @@
-import sqlite3 from 'sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import path from 'path';
 import { mkdir } from 'fs/promises';
 
@@ -17,8 +17,16 @@ export interface Database {
   close(): Promise<void>;
 }
 
-let db: sqlite3.Database;
-let dbReady: Promise<void>;
+let db: DatabaseSync | null = null;
+let dbReady: Promise<void> | null = null;
+
+type SqlValue = null | number | bigint | string | Uint8Array;
+
+// node:sqlite rejects booleans and undefined, which callers may pass as parameters.
+function toSql(value: any): SqlValue {
+  if (value === undefined) return null;
+  return typeof value === 'boolean' ? Number(value) : value;
+}
 
 export function getDb(): Database {
   if (!db) {
@@ -30,78 +38,53 @@ export function getDb(): Database {
 export async function initDb(): Promise<Database> {
   if (db) { await dbReady; return wrapDb(db); }
   await mkdir(path.dirname(resolveDbPath()), { recursive: true });
+  // A concurrent initDb() may have opened the connection while the directory was created.
+  if (db) { await dbReady; return wrapDb(db); }
 
-  dbReady = new Promise((resolve, reject) => {
-    db = new sqlite3.Database(resolveDbPath(), (err) => {
-      if (err) reject(err);
-      else {
-        db.configure('busyTimeout', 5000);
-        setupSchema()
-          .then(() => resolve())
-          .catch(reject);
-      }
-    });
-  });
-
-  await dbReady;
-  return wrapDb(db);
+  const opened = new DatabaseSync(resolveDbPath());
+  db = opened;
+  opened.exec('PRAGMA busy_timeout=5000');
+  dbReady = setupSchema(opened);
+  try {
+    await dbReady;
+  } catch (error) {
+    opened.close();
+    db = null;
+    dbReady = null;
+    throw error;
+  }
+  return wrapDb(opened);
 }
 
 export async function closeDb(): Promise<void> {
   if (!db) return;
-  return new Promise((resolve, reject) => {
-    db.close((err) => {
-      if (err) reject(err);
-      else {
-        db = null as any;
-        dbReady = null as any;
-        resolve();
-      }
-    });
-  });
+  db.close();
+  db = null;
+  dbReady = null;
 }
 
-function wrapDb(database: sqlite3.Database): Database {
+function wrapDb(database: DatabaseSync): Database {
   return {
-    run: (sql: string, params: any[] = []): Promise<void> =>
-      new Promise((resolve, reject) => {
-        database.run(sql, params, function (err) {
-          if (err) reject(err);
-          else resolve();
-        });
-      }),
-    get: <T,>(sql: string, params: any[] = []): Promise<T | undefined> =>
-      new Promise((resolve, reject) => {
-        database.get(sql, params, (err, row) => {
-          if (err) reject(err);
-          else resolve(row as T | undefined);
-        });
-      }),
-    all: <T,>(sql: string, params: any[] = []): Promise<T[]> =>
-      new Promise((resolve, reject) => {
-        database.all(sql, params, (err, rows) => {
-          if (err) reject(err);
-          else resolve(rows as T[]);
-        });
-      }),
-    exec: (sql: string): Promise<void> =>
-      new Promise((resolve, reject) => {
-        database.exec(sql, (err) => {
-          if (err) reject(err);
-          else resolve();
-        });
-      }),
-    close: (): Promise<void> =>
-      new Promise((resolve, reject) => {
-        database.close((err) => {
-          if (err) reject(err);
-          else resolve();
-        });
-      }),
+    run: async (sql: string, params: any[] = []): Promise<void> => {
+      database.prepare(sql).run(...params.map(toSql));
+    },
+    get: async <T,>(sql: string, params: any[] = []): Promise<T | undefined> => {
+      const row = database.prepare(sql).get(...params.map(toSql));
+      // Rows have a null prototype; copy them into plain objects for callers.
+      return row === undefined ? undefined : ({ ...(row as object) } as T);
+    },
+    all: async <T,>(sql: string, params: any[] = []): Promise<T[]> =>
+      database.prepare(sql).all(...params.map(toSql)).map(row => ({ ...(row as object) }) as T),
+    exec: async (sql: string): Promise<void> => {
+      database.exec(sql);
+    },
+    close: async (): Promise<void> => {
+      database.close();
+    },
   };
 }
 
-async function setupSchema(): Promise<void> {
+async function setupSchema(database: DatabaseSync): Promise<void> {
   const schema = `
     PRAGMA journal_mode=WAL;
     PRAGMA foreign_keys=ON;
@@ -164,14 +147,10 @@ async function setupSchema(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_quota_usage_provider_month ON quota_usage(provider, month);
   `;
 
-  await new Promise<void>((resolve, reject) => {
-    db.exec(schema, (err) => {
-      if (err) reject(err);
-      else resolve();
-    });
-  });
-  const columns = await getDb().all<{name: string}>('PRAGMA table_info(jobs)');
+  database.exec(schema);
+  const wrapped = wrapDb(database);
+  const columns = await wrapped.all<{name: string}>('PRAGMA table_info(jobs)');
   for (const [name, definition] of Object.entries({ stage: "TEXT DEFAULT 'queued'", progress: 'INTEGER DEFAULT 0', retained_blocks: 'INTEGER DEFAULT 0', original_name: "TEXT DEFAULT 'document.docx'" })) {
-    if (!columns.some(c => c.name === name)) await getDb().run(`ALTER TABLE jobs ADD COLUMN ${name} ${definition}`);
+    if (!columns.some(c => c.name === name)) await wrapped.run(`ALTER TABLE jobs ADD COLUMN ${name} ${definition}`);
   }
 }
