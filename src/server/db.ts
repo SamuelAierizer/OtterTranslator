@@ -161,6 +161,21 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
       FOREIGN KEY (glossary_id) REFERENCES glossaries(id) ON DELETE CASCADE
     );
 
+    -- Numbers only, never text or names; kept when a document is deleted.
+    CREATE TABLE IF NOT EXISTS usage (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      at TEXT NOT NULL,
+      from_lang TEXT NOT NULL,
+      to_lang TEXT NOT NULL,
+      format TEXT NOT NULL,
+      characters_sent INTEGER DEFAULT 0,
+      characters_saved INTEGER DEFAULT 0,
+      paragraphs INTEGER DEFAULT 0,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_usage_user_id ON usage(user_id);
     CREATE INDEX IF NOT EXISTS idx_glossaries_user_id ON glossaries(user_id);
     CREATE INDEX IF NOT EXISTS idx_terms_glossary_id ON terms(glossary_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);

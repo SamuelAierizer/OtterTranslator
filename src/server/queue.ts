@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
 import path from 'path';
+import { randomUUID } from 'crypto';
 import { translateDocument } from '../engine/index.js';
 import { QuotaExhaustedError, TranslationBlockedError } from '../engine/errors.js';
 import { formatById, type FormatId } from '../engine/formats/index.js';
@@ -122,7 +123,11 @@ export class JobQueue {
       log.reading = false;
       await log.save(files.paragraphs);
       const done: Job = { ...job, output_filename: filename };
-      if (report) await this.workspace.keepReport(done, report);
+      if (report) {
+        await this.workspace.keepReport(done, report);
+        await db.run('INSERT INTO usage (id,user_id,at,from_lang,to_lang,format,characters_sent,characters_saved,paragraphs) VALUES (?,?,?,?,?,?,?,?,?)',
+          [randomUUID(), job.user_id, new Date().toISOString(), job.from_lang, job.to_lang, job.format, report.charactersSent, report.charactersReused, report.paragraphs]);
+      }
       await db.run(
         `UPDATE jobs SET status='done', stage='done', progress=100, retained_blocks=?, output_filename=?, completed_at=? WHERE id=?`,
         [retained, filename, new Date().toISOString(), job.id],

@@ -186,3 +186,21 @@ test('places to check are listed with a key and can be marked as checked', async
     assert.equal(json(await server.app.inject({ url: `/api/jobs/${id}/report`, headers: { cookie } })).issues[0].checked, true);
   } finally { await server.close(); }
 });
+
+test('usage counts documents and characters without keeping any text, and outlives the documents', async () => {
+  const server = await startServer();
+  try {
+    const cookie = await signUp(server);
+    const empty = json(await server.app.inject({ url: '/api/usage', headers: { cookie } }));
+    assert.equal(empty.documents, 0);
+    assert.equal(empty.budget, null, 'a demo has no budget to show');
+    const id = json(await upload(server, cookie, makeDocx())).id;
+    await finished(server, cookie, id);
+    await server.app.inject({ method: 'DELETE', url: `/api/jobs/${id}`, headers: { cookie } });
+    const usage = json(await server.app.inject({ url: '/api/usage', headers: { cookie } }));
+    assert.equal(usage.documents, 1);
+    assert.deepEqual(usage.languages.map((entry: any) => [entry.from, entry.to]), [['en', 'ro']]);
+    assert.equal(usage.today.limit, 10);
+    assert.doesNotMatch(JSON.stringify(usage), /Annual|Hello/);
+  } finally { await server.close(); }
+});

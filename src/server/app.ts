@@ -19,6 +19,9 @@ import {
 import { validateUpload } from './guards.js';
 import { purgeExpiredOutputs, removeJob } from './retention.js';
 import { Workspace, WorkspaceError, filesOf } from './workspace.js';
+import { usageOf } from './usage.js';
+import { currentMonth } from '../engine/quota.js';
+import { MS_MONTHLY_CHAR_LIMIT } from '../engine/backends/ms-translator.js';
 import { KnowledgeError, addTerm, createGlossary, exportTable, importTable, listGlossaries, removeGlossary, removeTerm, termsOf } from './knowledge.js';
 import type { Job, User } from './types.js';
 
@@ -359,6 +362,9 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
       .header('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`)
       .send(createReadStream(file));
   });
+
+  app.get('/api/usage', async (req) => usageOf(config, (await need(req)).id,
+    config.demo ? null : { limit: MS_MONTHLY_CHAR_LIMIT, used: () => quotaStore.getUsage('microsoft-translator', currentMonth()) }));
 
   // --- Word lists
   app.get('/api/glossaries', async (req) => listGlossaries((await need(req)).id));
