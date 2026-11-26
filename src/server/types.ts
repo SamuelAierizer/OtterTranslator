@@ -1,6 +1,8 @@
 export interface User {
   id: string;
   email: string;
+  password_hash: string | null;
+  disabled: number;
   created_at: string;
 }
 
@@ -21,21 +23,33 @@ export interface MagicToken {
   expires_at: string;
 }
 
+export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'blocked' | 'quota_exhausted';
+
 export interface Job {
   id: string;
   user_id: string;
-  status: 'queued' | 'running' | 'done' | 'failed' | 'blocked' | 'quota_exhausted';
+  status: JobStatus;
   stage: string;
   progress: number;
   retained_blocks: number;
   original_name: string;
+  format: string;
+  size: number;
   input_filename: string;
   output_filename: string | null;
   from_lang: string;
   to_lang: string;
   error_message: string | null;
   created_at: string;
+  expires_at: string;
   completed_at: string | null;
+  issues: number;
+  corrections: number;
+  updating: number;
+  /** JSON: keys of the places a person has checked. */
+  checked: string;
+  /** JSON: places whose remedy is applied. */
+  remedies: string;
 }
 
 export interface QuotaUsage {

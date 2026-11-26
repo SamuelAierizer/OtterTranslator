@@ -91,6 +91,8 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
       email TEXT UNIQUE NOT NULL,
+      password_hash TEXT,
+      disabled INTEGER DEFAULT 0,
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
@@ -150,7 +152,18 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
   database.exec(schema);
   const wrapped = wrapDb(database);
   const columns = await wrapped.all<{name: string}>('PRAGMA table_info(jobs)');
-  for (const [name, definition] of Object.entries({ stage: "TEXT DEFAULT 'queued'", progress: 'INTEGER DEFAULT 0', retained_blocks: 'INTEGER DEFAULT 0', original_name: "TEXT DEFAULT 'document.docx'" })) {
+  const added: Record<string, string> = {
+    stage: "TEXT DEFAULT 'queued'", progress: 'INTEGER DEFAULT 0', retained_blocks: 'INTEGER DEFAULT 0', original_name: "TEXT DEFAULT 'document.docx'",
+    format: "TEXT DEFAULT 'docx'", size: 'INTEGER DEFAULT 0', expires_at: 'TEXT', issues: 'INTEGER DEFAULT 0',
+    corrections: 'INTEGER DEFAULT 0', updating: 'INTEGER DEFAULT 0', checked: "TEXT DEFAULT '[]'", remedies: "TEXT DEFAULT '[]'",
+  };
+  for (const [name, definition] of Object.entries(added)) {
     if (!columns.some(c => c.name === name)) await wrapped.run(`ALTER TABLE jobs ADD COLUMN ${name} ${definition}`);
   }
+  const userColumns = await wrapped.all<{name: string}>('PRAGMA table_info(users)');
+  for (const [name, definition] of Object.entries({ password_hash: 'TEXT', disabled: 'INTEGER DEFAULT 0' })) {
+    if (!userColumns.some(c => c.name === name)) await wrapped.run(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+  }
+  // Documents made before retention was kept per document last as long as they did then.
+  await wrapped.run(`UPDATE jobs SET expires_at=strftime('%Y-%m-%dT%H:%M:%fZ', created_at, '+1 day') WHERE expires_at IS NULL`);
 }

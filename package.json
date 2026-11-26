@@ -22,6 +22,7 @@
   "dependencies": {
     "@fastify/cookie": "11.0.2",
     "@fastify/multipart": "9.3.0",
+    "@fastify/static": "10.1.12",
     "@xmldom/xmldom": "0.9.12",
     "adm-zip": "0.6.1",
     "fastify": "5.12.6",

@@ -1,28 +1,25 @@
-import { DOMParser } from '@xmldom/xmldom';
-import { assertPartSize } from '../engine/guards.js';
-import { DocxHandler } from '../engine/docx-handler.js';
-const MAX_UPLOAD_SIZE = 2 * 1024 * 1024; // 2 MB
-const DOCX_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]); // PK..
+import AdmZip from 'adm-zip';
+import { FORMATS, formatOfName, knownFormat, type DocumentFormat } from '../engine/formats/index.js';
 
-export async function validateUpload(buffer: Buffer): Promise<string> {
-  if (buffer.length > MAX_UPLOAD_SIZE) {
-    throw new Error(`File too large. Maximum size is ${MAX_UPLOAD_SIZE / 1024 / 1024} MB.`);
-  }
+const ZIP_MAGIC = Buffer.from([0x50, 0x4b, 0x03, 0x04]);
 
-  if (buffer.length < 4 || !buffer.subarray(0, 4).equals(DOCX_MAGIC)) {
-    throw new Error('File is not a valid DOCX document.');
-  }
+/** The kinds of files that can be translated, as a sentence: "Word (.docx), PowerPoint (.pptx) or Excel (.xlsx)". */
+export const supportedFormats = (): string => {
+  const parts = FORMATS.map(({ program, extension }) => `${program} (${extension})`);
+  return parts.length > 1 ? `${parts.slice(0, -1).join(', ')} or ${parts[parts.length - 1]}` : parts[0];
+};
 
-  const handler = new DocxHandler(buffer);
-  handler.load();
-  const zip = handler.getZip();
-  const entry = zip.getEntry('[Content_Types].xml')!;
-  assertPartSize(entry.header.size);
-  const xml = zip.readAsText(entry);
-  if (/<!DOCTYPE|<!ENTITY/i.test(xml)) throw new Error('Invalid DOCX content types');
-  let invalid = false;
-  const dom = new DOMParser({ onError: () => { invalid = true; } }).parseFromString(xml, 'application/xml');
-  const types = Array.from(dom.getElementsByTagNameNS('http://schemas.openxmlformats.org/package/2006/content-types', 'Override'));
-  if (invalid || !types.some(t => t.getAttribute('PartName') === '/word/document.xml' && t.getAttribute('ContentType') === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml') || zip.getEntry('word/vbaProject.bin')) throw new Error('File must be a DOCX document without macros');
-  return 'docx';
+/**
+ * Checks what was uploaded by what it is, not by what it is called. Throws with a message for the person.
+ * @returns the kind of file it is
+ */
+export function validateUpload(buffer: Buffer, filename: string): DocumentFormat {
+  const named = formatOfName(filename);
+  if (!named) throw new Error(`Choose a file made with ${supportedFormats()}.`);
+  if (buffer.length < 4 || !buffer.subarray(0, 4).equals(ZIP_MAGIC)) throw new Error(`This is not a ${named.name}. Open it in ${named.program}, save it again and upload that copy.`);
+  const real = knownFormat(buffer);
+  if (!real) throw new Error(`This file cannot be read as a ${named.name}. Open it in ${named.program}, save it again and upload that copy.`);
+  if (real.id !== named.id) throw new Error(`This is a ${real.name} with the wrong ending. Rename it to end with ${real.extension}.`);
+  if (new AdmZip(buffer).getEntry(`${real.id === 'docx' ? 'word' : real.id === 'pptx' ? 'ppt' : 'xl'}/vbaProject.bin`)) throw new Error('Files with macros are not translated. Save a copy without macros.');
+  return real;
 }
