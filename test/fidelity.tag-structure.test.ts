@@ -50,7 +50,8 @@ test('nested containers must close innermost first', () => {
   assert.equal(validateTags(source, '[h1]külső [h2]belső[/h1] szöveg[/h2]'), false);
 });
 
-test('a structurally broken reply keeps the paragraph in source with its formatting intact', async () => {
+/** The first paragraph has bold and plain text; the second has no markers at all. */
+async function translateWith(mangle: (text: string) => string): Promise<{ mismatches: string[]; runs: string[] }> {
   const zip = new AdmZip();
   zip.addFile('[Content_Types].xml', Buffer.from('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'));
   zip.addFile('word/document.xml', Buffer.from(
@@ -59,14 +60,10 @@ test('a structurally broken reply keeps the paragraph in source with its formatt
     '<w:p><w:r><w:t>Second paragraph.</w:t></w:r></w:p>' +
     '</w:body></w:document>'
   ));
-  // Swaps the first paragraph's bold opener and closer; translates the second one correctly.
   const backend: TranslationBackend = {
-    name: 'swapping',
+    name: 'mangling',
     async translateBatch(texts: string[]) {
-      // Whatever way the markers are sent, closers and openers are swapped; the other paragraph has none.
-      return texts.map((text) => (/\[\/?f\d+\]/.test(text)
-        ? text.replace(/\[(\/?)(f\d+)\]/g, (_marker, closing: string, id: string) => (closing ? `[${id}]` : `[/${id}]`))
-        : 'Második bekezdés.'));
+      return texts.map((text) => (/\[\/?f\d+\]/.test(text) ? mangle(text) : 'Második bekezdés.'));
     },
   };
   const mismatches: string[] = [];
@@ -74,9 +71,20 @@ test('a structurally broken reply keeps the paragraph in source with its formatt
     from: 'en', to: 'hu', verify: false, backendImpl: backend, onTagMismatch: (id) => mismatches.push(id),
   });
 
-  assert.deepEqual(mismatches, ['word/document.xml_p_0'], 'the broken paragraph is reported');
   const dom = new DOMParser().parseFromString(new AdmZip(output).readAsText('word/document.xml'), 'application/xml');
   const runs = Array.from(dom.getElementsByTagName('w:r')).map((r: any) =>
     `${r.getElementsByTagName('w:b').length ? 'B:' : ''}${r.getElementsByTagName('w:t')[0]?.textContent}`);
+  return { mismatches, runs };
+}
+
+test('a reply with swapped openers and closers is repaired, never written as it is', async () => {
+  const { mismatches, runs } = await translateWith((text) => text.replace(/\[(\/?)(f\d+)\]/g, (_marker, closing: string, id: string) => (closing ? `[${id}]` : `[/${id}]`)));
+  assert.deepEqual(mismatches, []);
+  assert.deepEqual(runs, ['B:bold', ' plain', 'Második bekezdés.'], 'bold stays on "bold"; the other paragraph is translated');
+});
+
+test('a reply with an invented marker keeps the paragraph in source with its formatting intact', async () => {
+  const { mismatches, runs } = await translateWith((text) => `${text} [f77]`);
+  assert.deepEqual(mismatches, ['word/document.xml_p_0'], 'the broken paragraph is reported');
   assert.deepEqual(runs, ['B:bold', ' plain', 'Második bekezdés.'], 'bold stays on "bold"; the other paragraph is translated');
 });
