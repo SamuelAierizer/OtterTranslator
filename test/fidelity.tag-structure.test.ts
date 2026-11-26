@@ -63,7 +63,7 @@ async function translateWith(mangle: (text: string) => string): Promise<{ mismat
   const backend: TranslationBackend = {
     name: 'mangling',
     async translateBatch(texts: string[]) {
-      return texts.map((text) => (/\[\/?f\d+\]/.test(text) ? mangle(text) : 'Második bekezdés.'));
+      return texts.map((text) => (text === 'Second paragraph.' ? 'Második bekezdés.' : mangle(text)));
     },
   };
   const mismatches: string[] = [];
