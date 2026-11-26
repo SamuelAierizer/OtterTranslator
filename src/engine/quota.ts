@@ -50,7 +50,9 @@ export class QuotaLedger {
   constructor(
     private readonly provider: string,
     private readonly limit: number,
-    private readonly store: QuotaStore
+    private readonly store: QuotaStore,
+    /** What it is called when it is used up. */
+    private readonly label = provider,
   ) {}
 
   async remaining(): Promise<number> {
@@ -63,7 +65,7 @@ export class QuotaLedger {
     const remaining = await this.remaining();
     if (characters > remaining) {
       throw new QuotaExhaustedError(
-        `${this.provider} quota exhausted: need ${characters} characters, ${remaining} remain this month`
+        `${this.label} quota exhausted: need ${characters.toLocaleString('en-US')} characters, ${remaining.toLocaleString('en-US')} remain this month`
       );
     }
   }
@@ -71,7 +73,7 @@ export class QuotaLedger {
   /** Reserve before network I/O; retain on failure because the provider may have accepted it. */
   async reserve(characters: number): Promise<void> {
     if (this.store.reserveUsage) {
-      if (!await this.store.reserveUsage(this.provider, currentMonth(), characters, this.limit)) throw new QuotaExhaustedError(`${this.provider} monthly budget exhausted`);
+      if (!await this.store.reserveUsage(this.provider, currentMonth(), characters, this.limit)) throw new QuotaExhaustedError(`${this.label} monthly budget exhausted`);
     } else {
       await this.assertAvailable(characters);
       await this.charge(characters);

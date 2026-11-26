@@ -65,8 +65,11 @@ export class RateLimiter {
   }
 }
 
+/** Lets characters pass at the speed a provider allows. */
+export interface Pacer { acquire(characters: number, signal?: AbortSignal): Promise<void> }
+
 /** Character-weighted sliding window shared by requests, including retries. */
-export class CharacterRateLimiter {
+export class CharacterRateLimiter implements Pacer {
   private entries: Array<{ at: number; chars: number }> = [];
   private head = 0;
   private used = 0;

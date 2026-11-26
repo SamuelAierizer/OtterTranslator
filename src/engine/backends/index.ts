@@ -1,47 +1,59 @@
-import type { TranslationBackend } from '../backend.js';
+import type { Reply, TranslationBackend } from '../backend.js';
 import type { QuotaStore } from '../types.js';
+import type { TermList } from '../terms.js';
 import { QuotaExhaustedError } from '../errors.js';
 import { InMemoryQuotaStore } from '../quota.js';
-import { MicrosoftTranslatorBackend, MS_MONTHLY_CHAR_LIMIT } from './ms-translator.js';
-import { GoogleCloudTranslationBackend, GOOGLE_CLOUD_MONTHLY_CHAR_LIMIT } from './google-cloud.js';
+import type { Pacer } from '../rate-limit.js';
+import { MicrosoftTranslatorBackend } from './ms-translator.js';
+import { GoogleCloudTranslationBackend } from './google-cloud.js';
 import { IdentityBackend } from './identity.js';
 
 export { IdentityBackend };
-
-/**
- * Free-tier monthly character budgets, by the provider name used as the quota key.
- * Single source of truth: the backends enforce these and `/healthz` reports against them.
- */
-export const PROVIDER_LIMITS: Record<string, number> = {
-  'microsoft-translator': MS_MONTHLY_CHAR_LIMIT,
-  'google-cloud': GOOGLE_CLOUD_MONTHLY_CHAR_LIMIT,
-};
 
 export interface CreateBackendOptions {
   msKey?: string;
   gcKey?: string;
   /** Persistence for character budgets. Defaults to in-memory, which resets on process start. */
   quota?: QuotaStore;
+  /** Paces Microsoft's characters. Defaults to one that only knows this process. */
+  pacer?: Pacer;
 }
 
 class CompositeBackend implements TranslationBackend {
   name = 'composite';
-  private primary: TranslationBackend;
-  private secondary: TranslationBackend;
+  deterministic = true;
+  private primary: MicrosoftTranslatorBackend;
+  private secondary: GoogleCloudTranslationBackend;
   private selected?: TranslationBackend;
 
   constructor(options: CreateBackendOptions) {
     const quota = options.quota ?? new InMemoryQuotaStore();
-    this.primary = new MicrosoftTranslatorBackend(options.msKey, quota);
+    this.primary = new MicrosoftTranslatorBackend(options.msKey, quota, options.pacer);
     this.secondary = new GoogleCloudTranslationBackend(options.gcKey, quota);
   }
+
+  /** Uses the fallback from the start when only it can hold the whole document. */
+  async prepare(characters: number): Promise<void> {
+    // One document is not translated by two.
+    if (this.selected) return this.selected.prepare?.(characters);
+    try {
+      await this.primary.prepare(characters);
+    } catch (error) {
+      if (!(error instanceof QuotaExhaustedError) || await this.secondary.remaining() < characters) throw error;
+      this.selected = this.secondary;
+    }
+  }
+
+  useTerms(terms: TermList): void { this.primary.useTerms(terms); }
+
+  cost(text: string): number { return this.selected === this.secondary ? text.length : this.primary.cost(text); }
 
   async translateBatch(
     texts: string[],
     from: string,
     to: string,
     signal?: AbortSignal
-  ): Promise<string[]> {
+  ): Promise<Array<string | Reply>> {
     if (this.selected) return this.selected.translateBatch(texts, from, to, signal);
     try {
       const result = await this.primary.translateBatch(texts, from, to, signal);

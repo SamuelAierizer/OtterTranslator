@@ -1,33 +1,70 @@
-import type { TranslationBackend } from '../backend.js';
-import { CharacterRateLimiter } from '../rate-limit.js';
+import type { Reply, TranslationBackend } from '../backend.js';
+import { CharacterRateLimiter, type Pacer } from '../rate-limit.js';
 import { InMemoryQuotaStore, QuotaLedger } from '../quota.js';
 import type { QuotaStore } from '../types.js';
 import { translatePacked } from './batching.js';
 import { providerRequest } from './request.js';
 import { normalizeTranslation } from '../tags.js';
+import { withoutAnnotations, type TermList } from '../terms.js';
 
 export const MS_MONTHLY_CHAR_LIMIT = 2_000_000;
 // F0: evenly consume 2M/hour; keep every rolling minute below ~33,300 characters.
-const sharedLimiter = new CharacterRateLimiter();
+export const microsoftPacing = new CharacterRateLimiter();
+const isLengths = (value: unknown, total: number): value is number[] =>
+  Array.isArray(value) && value.every((length) => Number.isInteger(length) && length >= 0) && value.reduce((sum, length) => sum + length, 0) === total;
+
+/** The answer for one text. Where sentences end is only believed if it adds up. */
+function replyFrom(source: string, translation: any): string | Reply | undefined {
+  if (typeof translation?.text !== 'string') return undefined;
+  const text = normalizeTranslation(source, translation.text);
+  const { srcSentLen: from, transSentLen: to } = translation.sentLen ?? {};
+  if (text !== translation.text || !isLengths(from, source.length) || !isLengths(to, text.length) || from.length !== to.length) return text;
+  return { text, sentences: from.map((length, i): [number, number] => [length, to[i]]) };
+}
+
+export interface MicrosoftOptions {
+  /** Of the key; `global` for keys without one. */
+  region?: string;
+  /** Characters a month; null for no limit. */
+  limit?: number | null;
+  label?: string;
+}
+
 export class MicrosoftTranslatorBackend implements TranslationBackend {
   name = 'microsoft-translator';
+  /** What was translated when there was no choice is filed under this name. */
+  memory = 'composite';
+  deterministic = true;
   private ledger: QuotaLedger;
-  constructor(private apiKey = process.env.MS_TRANSLATOR_KEY || '', quota: QuotaStore = new InMemoryQuotaStore(), private limiter = sharedLimiter) {
-    this.ledger = new QuotaLedger(this.name, MS_MONTHLY_CHAR_LIMIT, quota);
+  private terms: TermList | null = null;
+  private region: string;
+  constructor(private apiKey = process.env.MS_TRANSLATOR_KEY || '', quota: QuotaStore = new InMemoryQuotaStore(), private pacer: Pacer = microsoftPacing, options: MicrosoftOptions = {}) {
+    const limit = options.limit === undefined ? MS_MONTHLY_CHAR_LIMIT : options.limit ?? Number.MAX_SAFE_INTEGER;
+    this.ledger = new QuotaLedger(this.name, limit, quota, options.label);
+    this.region = options.region ?? (process.env.MS_TRANSLATOR_REGION || 'eastus');
   }
-  async translateBatch(texts: string[], from: string, to: string, signal?: AbortSignal): Promise<string[]> {
+  /** Characters left this month; none without a key. */
+  async remaining(): Promise<number> { return this.apiKey ? this.ledger.remaining() : 0; }
+  prepare(characters: number): Promise<void> { return this.ledger.assertAvailable(characters); }
+  /** Terms are marked in the text ("dynamic dictionary"), unless the setting says not to. */
+  useTerms(terms: TermList): void { this.terms = process.env.MS_TRANSLATOR_DICTIONARY?.trim() === 'off' ? null : terms; }
+  cost(text: string): number { return (this.terms?.annotate(text) ?? text).length; }
+  async translateBatch(plain: string[], from: string, to: string, signal?: AbortSignal): Promise<Array<string | Reply>> {
+    const texts = plain.map((text) => this.terms?.annotate(text) ?? text);
     await this.ledger.assertAvailable(texts.reduce((sum, t) => sum + t.length, 0));
-    return translatePacked(texts, 30_000, 1000, async batch => {
+    const replies = await translatePacked(texts, 30_000, 1000, async batch => {
       if (!this.apiKey) throw new Error('MS_TRANSLATOR_KEY not configured');
       const url = new URL('https://api.cognitive.microsofttranslator.com/translate');
       url.searchParams.set('api-version', '3.0'); url.searchParams.set('from', from); url.searchParams.set('to', to);
+      url.searchParams.set('includeSentenceLength', 'true');
       const chars = batch.reduce((sum, text) => sum + text.length, 0);
       const data = await providerRequest(requestSignal => fetch(url.toString(), {
         method: 'POST',
-        headers: { 'Ocp-Apim-Subscription-Key': this.apiKey, 'Ocp-Apim-Subscription-Region': process.env.MS_TRANSLATOR_REGION || 'eastus', 'Content-Type':'application/json' },
+        headers: { 'Ocp-Apim-Subscription-Key': this.apiKey, ...(this.region === 'global' ? {} : { 'Ocp-Apim-Subscription-Region': this.region }), 'Content-Type': 'application/json' },
         body: JSON.stringify(batch.map(text => ({ text }))), signal: requestSignal
-      }), async () => { await this.limiter.acquire(chars, signal); signal?.throwIfAborted(); await this.ledger.reserve(chars); }, signal);
-      return Array.isArray(data) ? data.map((item: any, i: number) => typeof item?.translations?.[0]?.text === 'string' ? normalizeTranslation(batch[i] ?? '', item.translations[0].text) : undefined) : [];
+      }), async () => { await this.pacer.acquire(chars, signal); signal?.throwIfAborted(); await this.ledger.reserve(chars); }, signal);
+      return Array.isArray(data) ? data.map((item: any, i: number) => replyFrom(batch[i] ?? '', item?.translations?.[0])) : [];
     }, signal);
+    return replies.map((reply, i) => (texts[i] === plain[i] ? reply : withoutAnnotations(typeof reply === 'string' ? reply : reply.text)));
   }
 }
