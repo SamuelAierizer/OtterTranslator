@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import AdmZip from 'adm-zip';
 import { DOMParser } from '@xmldom/xmldom';
 import { validateTags } from '../src/engine/tags.ts';
-import { translateDocx } from '../src/engine/index.ts';
+import { translateDocument } from '../src/engine/index.ts';
 import type { TranslationBackend } from '../src/engine/backend.ts';
 
 // Regression (F-17): validateTags only compared tag counts and ids. The tags form a nested-bracket
@@ -63,11 +63,14 @@ test('a structurally broken reply keeps the paragraph in source with its formatt
   const backend: TranslationBackend = {
     name: 'swapping',
     async translateBatch(texts: string[]) {
-      return texts.map((text) => text === '[f1]bold[/f1] plain' ? '[/f1]félkövér[f1] sima' : 'Második bekezdés.');
+      // Whatever way the markers are sent, closers and openers are swapped; the other paragraph has none.
+      return texts.map((text) => (/\[\/?f\d+\]/.test(text)
+        ? text.replace(/\[(\/?)(f\d+)\]/g, (_marker, closing: string, id: string) => (closing ? `[${id}]` : `[/${id}]`))
+        : 'Második bekezdés.'));
     },
   };
   const mismatches: string[] = [];
-  const output = await translateDocx(zip.toBuffer(), {
+  const output = await translateDocument(zip.toBuffer(), {
     from: 'en', to: 'hu', verify: false, backendImpl: backend, onTagMismatch: (id) => mismatches.push(id),
   });
 

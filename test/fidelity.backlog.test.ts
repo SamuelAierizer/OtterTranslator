@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from '@xmldom/xmldom';
 import AdmZip from 'adm-zip';
-import { serializeParagraph, extractBlocksFromDOM } from '../src/engine/xml-parser.ts';
-import { reconstructParagraph } from '../src/engine/reconstructor.ts';
-import { translateDocx } from '../src/engine/index.ts';
+import { serializeParagraph, extractBlocksFromDOM } from '../src/engine/formats/docx/parse.ts';
+import { reconstructParagraph } from '../src/engine/formats/docx/rebuild.ts';
+import { translateDocument } from '../src/engine/index.ts';
 import { validateTags } from '../src/engine/tags.ts';
 const ns = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 function round(body: string) {
@@ -25,6 +25,6 @@ test('F14 image-only paragraphs are not extracted', () => { const dom = new DOMP
 for (const mixedRun of [false, true]) test(`F07 text box translation reaches the output (mixed run: ${mixedRun})`, async () => {
  const zip = new AdmZip(); zip.addFile('[Content_Types].xml', Buffer.from('<Types/>'));
  zip.addFile('word/document.xml', Buffer.from(`<w:document xmlns:w="${ns}"><w:body><w:p><w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>inside</w:t></w:r></w:p></w:txbxContent></w:drawing>${mixedRun ? '' : '</w:r><w:r>'}<w:t>outside</w:t></w:r></w:p></w:body></w:document>`));
- const output = await translateDocx(zip.toBuffer(), { from:'en', to:'hu', verify:false, backendImpl:{ name:'test', async translateBatch(texts) { return texts.map(t => t.replace('inside','belül').replace('outside','kívül')); } } });
+ const output = await translateDocument(zip.toBuffer(), { from:'en', to:'hu', verify:false, backendImpl:{ name:'test', async translateBatch(texts) { return texts.map(t => t.replace('inside','belül').replace('outside','kívül')); } } });
  const xml = new AdmZip(output).readAsText('word/document.xml'); assert.ok(xml.includes('belül')); assert.ok(xml.includes('kívül')); assert.ok(!xml.includes('inside'));
 });

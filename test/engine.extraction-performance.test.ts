@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser } from '@xmldom/xmldom';
-import { extractBlocksFromDOM } from '../src/engine/xml-parser.ts';
+import { extractBlocksFromDOM } from '../src/engine/formats/docx/parse.ts';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 

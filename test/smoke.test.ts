@@ -5,10 +5,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import AdmZip from 'adm-zip';
 import { DOMParser } from '@xmldom/xmldom';
-import { DocxHandler } from '../src/engine/docx-handler.js';
-import { extractBlocksFromDOM } from '../src/engine/xml-parser.js';
-import { reconstructParagraph } from '../src/engine/reconstructor.js';
-import { translateDocx } from '../src/engine/index.js';
+import { DocxHandler } from '../src/engine/formats/docx/handler.js';
+import { extractBlocksFromDOM } from '../src/engine/formats/docx/parse.js';
+import { reconstructParagraph } from '../src/engine/formats/docx/rebuild.js';
+import { translateDocument } from '../src/engine/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_DIR = path.join(__dirname, 'fixtures');
@@ -52,10 +52,10 @@ for (const fixtureName of fixtureNames) {
   });
 }
 
-test('translateDocx runs the full pipeline end to end against the identity backend', async () => {
+test('translateDocument runs the full pipeline end to end against the identity backend', async () => {
   const inputBuffer = fs.readFileSync(path.join(FIXTURES_DIR, 'plain-paragraph.docx'));
 
-  const outputBuffer = await translateDocx(inputBuffer, {
+  const outputBuffer = await translateDocument(inputBuffer, {
     from: 'en',
     to: 'es',
     backend: 'identity',

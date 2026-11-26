@@ -2,7 +2,6 @@
 import { XMLSerializer } from '@xmldom/xmldom';
 import { BREAKS_KEY, type CanonicalText } from '../../canonical.js';
 import { LOOSE_MARKER } from '../../judge.js';
-import { PLAIN } from '../../base-format.js';
 import type { Mark } from '../../types.js';
 import { childByLocalName, elements } from '../xml.js';
 
@@ -46,9 +45,13 @@ export function readParagraph(paragraph: any): CanonicalText {
       text += '[br/]';
     } else if (name === 'r') {
       const { key, node } = lookOf(childByLocalName(item, 'rPr'));
-      let id = key ? looks.get(key) : PLAIN;
-      if (!id) { id = `f${looks.size + 1}`; looks.set(key, id); styleMap.set(id, node); }
-      if (open !== id) { close(); open = id; text += `[${id}]`; }
+      // Text without a look of its own stands without markers; `[f0]` only exists in what is sent.
+      let id: string | null = null;
+      if (key) {
+        id = looks.get(key) ?? null;
+        if (!id) { id = `f${looks.size + 1}`; looks.set(key, id); styleMap.set(id, node); }
+      }
+      if (open !== id) { close(); if (id) { open = id; text += `[${id}]`; } }
       // Text that looks like a marker travels as an object.
       text += runText(item).replace(LOOSE_MARKER, (match) => { const literal = `o${++objects}`; styleMap.set(literal, { literal: match, kind: 'content' }); return `[${literal}/]`; });
     } else {
@@ -103,7 +106,7 @@ export function writeParagraph(paragraph: any, canonical: string, styleMap: Map<
   const text = (content: string): void => {
     if (!content) return;
     const run = create('r');
-    const entry = format && format !== PLAIN ? styleMap.get(format) : null;
+    const entry = format ? styleMap.get(format) : null;
     if (entry) run.appendChild(entry.cloneNode(true));
     const t = create('t');
     t.appendChild(document.createTextNode(content));

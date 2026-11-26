@@ -4,8 +4,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { DOMParser } from '@xmldom/xmldom';
-import { DocxHandler } from '../src/engine/docx-handler.js';
-import { extractBlocksFromDOM } from '../src/engine/xml-parser.js';
+import { DocxHandler } from '../src/engine/formats/docx/handler.js';
+import { extractBlocksFromDOM } from '../src/engine/formats/docx/parse.js';
 import { stripTags, validateTags } from '../src/engine/tags.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

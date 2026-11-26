@@ -1,11 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
-import { createBackend, PROVIDER_LIMITS } from '../src/engine/backends/index.ts';
+import { createBackend } from '../src/engine/backends/index.ts';
+import { MS_MONTHLY_CHAR_LIMIT } from '../src/engine/backends/ms-translator.ts';
+import { GOOGLE_CLOUD_MONTHLY_CHAR_LIMIT } from '../src/engine/backends/google-cloud.ts';
 import { InMemoryQuotaStore, currentMonth } from '../src/engine/quota.ts';
 import { QuotaExhaustedError } from '../src/engine/errors.ts';
 
 const MS = 'microsoft-translator';
 const GC = 'google-cloud';
+const PROVIDER_LIMITS: Record<string, number> = { [MS]: MS_MONTHLY_CHAR_LIMIT, [GC]: GOOGLE_CLOUD_MONTHLY_CHAR_LIMIT };
 
 /** Stands in for the network: succeeds for whichever host the test allows. */
 function fakeFetch(allow: { ms?: boolean; gc?: boolean }, seen: string[] = []) {

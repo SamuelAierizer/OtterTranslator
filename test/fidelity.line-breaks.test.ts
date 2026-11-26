@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import AdmZip from 'adm-zip';
 import { DOMParser } from '@xmldom/xmldom';
-import { extractBlocksFromDOM, normalizeParagraph } from '../src/engine/xml-parser.js';
-import { reconstructParagraph } from '../src/engine/reconstructor.js';
-import { translateDocx } from '../src/engine/index.js';
+import { extractBlocksFromDOM, normalizeParagraph } from '../src/engine/formats/docx/parse.js';
+import { reconstructParagraph } from '../src/engine/formats/docx/rebuild.js';
+import { translateDocument } from '../src/engine/index.js';
 import { validateTags } from '../src/engine/tags.js';
 import type { TranslationBackend } from '../src/engine/backend.js';
 
@@ -185,7 +185,7 @@ test('a document with line breaks translates end to end in the original order', 
     '<w:p><w:r><w:t>No breaks here.</w:t></w:r></w:p>'
   );
   const mismatches: string[] = [];
-  const output = await translateDocx(input, {
+  const output = await translateDocument(input, {
     from: 'en',
     to: 'hu',
     verify: false,
@@ -215,7 +215,7 @@ test('paragraphs holding only breaks are left alone and never sent to the transl
   );
   const sent: string[] = [];
   const mismatches: string[] = [];
-  const output = await translateDocx(input, {
+  const output = await translateDocument(input, {
     from: 'en',
     to: 'hu',
     verify: false,

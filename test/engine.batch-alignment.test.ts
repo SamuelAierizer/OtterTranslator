@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import AdmZip from 'adm-zip';
-import { translateDocx } from '../src/engine/index.ts';
+import { translateDocument } from '../src/engine/index.ts';
 import { TranslationBlockedError } from '../src/engine/errors.ts';
 import type { TranslationBackend } from '../src/engine/backend.ts';
 
@@ -34,7 +34,7 @@ test('a short batch followed by a long batch fails instead of shifting text into
   const reshaping = backend((call, out) => (call === 1 ? out.slice(0, -1) : [...out, 'Extra']));
 
   await assert.rejects(
-    () => translateDocx(paragraphsDocx(16), { from: 'en', to: 'hu', verify: false, backendImpl: reshaping }),
+    () => translateDocument(paragraphsDocx(16), { from: 'en', to: 'hu', verify: false, backendImpl: reshaping }),
     TranslationBlockedError
   );
 });
@@ -43,14 +43,14 @@ test('a batch with the wrong number of results stops the job before more provide
   const reshaping = backend((call, out) => (call === 1 ? [...out, 'Extra'] : out));
 
   await assert.rejects(
-    () => translateDocx(paragraphsDocx(24), { from: 'en', to: 'hu', verify: false, backendImpl: reshaping }),
+    () => translateDocument(paragraphsDocx(24), { from: 'en', to: 'hu', verify: false, backendImpl: reshaping }),
     TranslationBlockedError
   );
   assert.equal(reshaping.calls, 1, 'no further batches are sent after a misaligned one');
 });
 
 test('correctly sized batches still translate every paragraph in place', async () => {
-  const output = await translateDocx(paragraphsDocx(17), {
+  const output = await translateDocument(paragraphsDocx(17), {
     from: 'en',
     to: 'hu',
     verify: false,
@@ -71,7 +71,7 @@ test('a backend that returns something other than an array is rejected', async (
     },
   };
   await assert.rejects(
-    () => translateDocx(paragraphsDocx(3), { from: 'en', to: 'hu', verify: false, backendImpl: broken }),
+    () => translateDocument(paragraphsDocx(3), { from: 'en', to: 'hu', verify: false, backendImpl: broken }),
     TranslationBlockedError
   );
 });

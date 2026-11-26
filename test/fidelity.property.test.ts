@@ -11,8 +11,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DOMParser, XMLSerializer } from '@xmldom/xmldom';
-import { extractBlocksFromDOM } from '../src/engine/xml-parser.ts';
-import { reconstructParagraph } from '../src/engine/reconstructor.ts';
+import { extractBlocksFromDOM } from '../src/engine/formats/docx/parse.ts';
+import { reconstructParagraph } from '../src/engine/formats/docx/rebuild.ts';
 import { isWellFormed, validateTags } from '../src/engine/tags.ts';
 
 const SEEDS = 1500;
