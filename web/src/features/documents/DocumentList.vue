@@ -1,37 +1,33 @@
 <script setup lang="ts">
-import { useLocalStorage } from '@vueuse/core';
-import { Plus } from '@lucide/vue';
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
-import { Button } from '@/components/ui/button';
-import { Island } from '@/components/ui/island';
-import { plural } from '@/lib/format';
+/** The person's documents, newest first. Each one opens its workspace. */
+import { Badge } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
+import { relativeTime } from '@/lib/format';
+import { languageName } from '@/lib/languages';
 import { session } from '@/lib/session';
-import { wholeWindow } from '@/shell/window';
-import DocumentList from './DocumentList.vue';
-import { documents, useDocuments } from './store';
+import FormatIcon from './FormatIcon.vue';
+import { describeStatus, shownName, type Job } from './model';
 
-const route = useRoute();
-useDocuments();
-/** On a small screen either the list or what was chosen. */
-const listOnly = computed(() => Boolean(route.meta.list));
-const selected = computed(() => (typeof route.params.id === 'string' ? route.params.id : null));
-/** Beside an open document there is no list unless someone wants it: the pages need the width. */
-const wanted = useLocalStorage('otter.list', 'closed');
-const beside = computed(() => !wholeWindow.value && (selected.value === null || wanted.value === 'open'));
-const days = computed(() => session.info.value?.limits.retentionDays ?? 7);
+defineProps<{ jobs: Job[] | null; selected: string | null }>();
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 gap-3">
-    <Island as="aside" aria-label="Documents" class="w-full flex-col overflow-hidden lg:w-[300px] lg:shrink-0" :class="`${listOnly && !wholeWindow ? 'flex' : 'hidden'} ${beside ? 'lg:flex' : 'lg:hidden'}`">
-      <header class="flex items-center justify-between gap-3 px-4 pt-4 pb-3">
-        <h1 class="text-[15px] font-semibold">Documents</h1>
-        <Button as-child size="sm"><RouterLink to="/documents/new"><Plus /> New</RouterLink></Button>
-      </header>
-      <DocumentList :jobs="documents" :selected="selected" class="min-h-0 flex-1" />
-      <p class="border-t px-4 py-3 text-xs text-muted-foreground">Kept for {{ plural(days, 'day') }} after the upload. Delete a document earlier to free its space.</p>
-    </Island>
-    <div class="min-h-0 min-w-0 flex-1 lg:block" :class="listOnly && 'hidden'"><RouterView /></div>
+  <div class="overflow-y-auto px-2 pb-2">
+    <div v-if="jobs === null" class="grid gap-1" aria-busy="true">
+      <Skeleton v-for="n in 4" :key="n" class="h-14 w-full" />
+    </div>
+    <p v-else-if="jobs.length === 0" class="px-3 py-6 text-sm text-muted-foreground">No documents yet. Choose New to translate one.</p>
+    <ul v-else class="grid gap-0.5">
+      <li v-for="job in jobs" :key="job.id">
+        <RouterLink :to="`/documents/${job.id}`" :aria-current="job.id === selected ? 'page' : undefined" class="flex items-center gap-3 rounded-lg px-3 py-2.5 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-[current=page]:bg-accent">
+          <FormatIcon :format="job.format" class="text-muted-foreground" />
+          <span class="min-w-0 flex-1">
+            <span class="block truncate text-sm font-medium">{{ shownName(job.original_name, session.info.value?.formats ?? []) }}</span>
+            <span class="block truncate text-xs text-muted-foreground">{{ languageName(job.from_lang) }} → {{ languageName(job.to_lang) }} · {{ relativeTime(job.created_at) }}</span>
+          </span>
+          <Badge :variant="describeStatus(job).tone">{{ describeStatus(job).text }}</Badge>
+        </RouterLink>
+      </li>
+    </ul>
   </div>
 </template>

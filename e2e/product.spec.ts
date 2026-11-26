@@ -25,11 +25,11 @@ test('create an account, translate each kind of file, read, correct and download
 
   for (const file of FILES) {
     await page.goto('/documents/new');
-    await page.getByLabel('Document').setInputFiles(file);
+    await page.getByLabel('Document', { exact: true }).setInputFiles(file);
     await expect(page.getByText(file.name)).toBeVisible();
     await page.getByRole('button', { name: 'Translate', exact: true }).click();
     await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
-    await expect(page.getByText('Ready').first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('main :visible', { hasText: 'Ready' }).first()).toBeVisible({ timeout: 20_000 });
     await shoot(page, `03-${file.name}`);
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: /Download/ }).click();

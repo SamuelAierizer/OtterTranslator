@@ -45,9 +45,9 @@ only after tagging. No big media in context. Don't read .env. Don't call real MS
 - Tests: `npm test` (server+engine, all passing at last full run), `npm run check`.
 
 ## TODO (ordered)
-1. Browser e2e (e2e/product.spec.ts, written NOT YET RUN SUCCESSFULLY: first run hung). Needs
-   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=<~/Library/Caches/ms-playwright/chromium_headless_shell-1234/*/chrome-headless-shell>; run in background with timeout, line reporter.
-   Then look at a contact sheet of screenshots (SHOTS_DIR).
+1. DONE: browser e2e passes (2 tests, headless Chromium, demo server on :3011). It found DocumentList.vue was a copy of the
+   layout (infinite render); rewritten. Run: PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=<~/Library/Caches/ms-playwright/chromium_headless_shell-1234/*/chrome-headless-shell>
+   SHOTS_DIR=/tmp/shots npx playwright test --reporter=line (run `npm run build:web` first). Demo mode does not translate; real translation unchecked.
 2. Web unit tests (vitest, none written), lint (no eslint yet), pre-commit hook, CI.
 3. Docs: README, AGENTS.md, CONTRIBUTING, PLAN.md, docs/*.md, Dockerfile/compose are STILL OLD (describe docx-only/magic-link). Update Docker (web build stage).
 4. Gaps: PDF preview (LibreOffice) not built; own API keys (BudgetChoice) not ported; shared phrases/memory/remembered sentences not wired in server;
