@@ -38,12 +38,19 @@ only after tagging. No big media in context. Don't read .env. Don't call real MS
   CLI uses translateDocument. Tests: test/formats.engine.test.ts (3 formats e2e), test/ooxml.package.test.ts, old fidelity tests ported.
   Old tag tests changed: markers are now repaired, not rejected (tag-mismatch + tag-structure tests updated).
 
-## TODO (ordered)
-1. Server: (src/server still OLD, fails tsc: guards.ts, queue.ts use translateDocx). Read generated/web/src/lib/api.ts for the API contract the UI expects.
-4. Server: password accounts, signup, streaming upload, worker, reports; adapt to new engine API.
-5. Web: package deps (vue, vite, ...), build, serve from Fastify; tests.
-6. Knowledge, usage, own keys, preview, corrections (port only what's supportable; record gaps).
-7. Docs, AGENTS.md, CI, pre-commit hook, Docker; code-review via subagents.
+- Stage 2 (server, done, tested): password accounts/signup (REGISTRATION open|closed|allowlist, SIGNUP_CODE), optional email links,
+  streaming upload up to MAX_UPLOAD_MB (100), docx/pptx/xlsx, queue with concurrency, paragraph log + corrections/undo/rebuild,
+  checks/remedies, 7-day retention, word lists (CSV import/export), usage (numbers only). Preview endpoints return available:false.
+- Stage 3 (web, builds, vue-tsc clean): recovered Vue app + rebuilt ui components, signin, account, usage, knowledge. `npm run build` = tsc + vite.
+- Tests: `npm test` (server+engine, all passing at last full run), `npm run check`.
 
-## Known gaps
-No real MS key use; no Word/PowerPoint/Excel opening; no real user docs provided.
+## TODO (ordered)
+1. Browser e2e (e2e/product.spec.ts, written NOT YET RUN SUCCESSFULLY: first run hung). Needs
+   PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=<~/Library/Caches/ms-playwright/chromium_headless_shell-1234/*/chrome-headless-shell>; run in background with timeout, line reporter.
+   Then look at a contact sheet of screenshots (SHOTS_DIR).
+2. Web unit tests (vitest, none written), lint (no eslint yet), pre-commit hook, CI.
+3. Docs: README, AGENTS.md, CONTRIBUTING, PLAN.md, docs/*.md, Dockerfile/compose are STILL OLD (describe docx-only/magic-link). Update Docker (web build stage).
+4. Gaps: PDF preview (LibreOffice) not built; own API keys (BudgetChoice) not ported; shared phrases/memory/remembered sentences not wired in server;
+   Excel/TMX import; `generated/` still in repo (tag recovered-final then git rm when no longer needed).
+5. Run code-review + codebase-design via fresh subagents.
+6. Real-data checks: none done (no user files given). Real MS translation never run.

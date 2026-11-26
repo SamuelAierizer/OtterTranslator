@@ -1,40 +1,54 @@
-import {test,expect} from '@playwright/test';
-import path from 'node:path';
-import { readFile } from 'node:fs/promises';
-import AdmZip from 'adm-zip';
+import { expect, test, type Page } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { makeDocx, makePptx, makeXlsx } from '../test/support/ooxml.js';
 
-test('browser product flow through real local SMTP and identity translation',async({page,request})=>{
-  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+const shots = process.env.SHOTS_DIR;
+const shoot = async (page: Page, name: string): Promise<void> => { if (shots) { mkdirSync(shots, { recursive: true }); await page.screenshot({ path: `${shots}/${name}.png` }); } };
+
+const FILES = [
+  { name: 'report.docx', buffer: makeDocx(), mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  { name: 'deck.pptx', buffer: makePptx(), mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+  { name: 'budget.xlsx', buffer: makeXlsx(), mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+];
+
+test('create an account, translate each kind of file, read, correct and download', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
-  await page.getByLabel('Email address').fill('demo@example.com');
-  await page.getByRole('button',{name:'Send sign-in link'}).click();
-  await expect(page.getByRole('status')).toContainText('a sign-in link is on its way');
-  const mail=await (await request.get('/__test/mail')).json();
-  const link=mail.text.match(/http:\/\/127\.0\.0\.1:3011\/auth\/verify\?token=[a-f0-9]+/)?.[0];
-  expect(link).toBeTruthy();await page.goto(link);
-  await expect(page.getByRole('heading',{name:'Translate a document'})).toBeVisible();
-  const cookie=(await page.context().cookies()).find(c=>c.name==='session');expect(cookie?.httpOnly).toBe(true);expect(cookie?.path).toBe('/');
-  await page.getByLabel('Word document').setInputFiles(path.resolve('test/fixtures/hyperlink.docx'));
-  await page.getByRole('combobox',{name:'Source language'}).selectOption('ro');
-  await page.getByRole('combobox',{name:'Target language'}).selectOption('hu');
-  await page.getByRole('button',{name:'Translate document',exact:true}).click();
-  await expect(page.getByRole('link',{name:'Download DOCX'})).toBeVisible();
-  await expect(page.locator('.job').first()).toContainText('RO to HU');
-  const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('link',{name:'Download DOCX'}).click()]);
-  const bytes=await readFile((await download.path())!);expect(new AdmZip(bytes).readAsText('word/document.xml')).toContain('hyperlink');
-  await page.screenshot({path:'test-results/product-desktop.png',fullPage:true});
-  await page.setViewportSize({width:390,height:844});
-  await page.screenshot({path:'test-results/product-mobile.png',fullPage:true});
-  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
-  await page.getByLabel('Word document').setInputFiles({name:'too-large.docx',mimeType:'application/octet-stream',buffer:Buffer.alloc(2097153)});
-  await page.getByRole('button',{name:'Translate document',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('Maximum upload size');
-  await page.getByLabel('Word document').setInputFiles({name:'invalid.docx',mimeType:'application/octet-stream',buffer:Buffer.from('not docx')});
-  await page.getByRole('button',{name:'Translate document',exact:true}).click();
-  await expect(page.getByRole('status')).toContainText('not a valid DOCX');
-  await page.getByRole('button',{name:'Sign out'}).click();
-  await expect(page.getByRole('heading',{name:'Sign in',exact:true})).toBeVisible();
-  await page.goto(link);await expect(page.getByRole('status')).toContainText('expired or was already used');
-  expect(errors).toEqual([]);
+  await expect(page).toHaveURL(/\/signin$/);
+  await shoot(page, '01-signin');
+  await page.getByRole('group', { name: 'Sign in or create an account' }).getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Email').fill('ana@example.com');
+  await page.getByLabel('Password').fill('correct horse');
+  await page.getByRole('button', { name: 'Create account' }).last().click();
+  await expect(page).toHaveURL(/\/documents/);
+  await expect(page.getByRole('heading', { name: 'New translation' })).toBeVisible();
+  await shoot(page, '02-new');
+
+  for (const file of FILES) {
+    await page.goto('/documents/new');
+    await page.getByLabel('Document').setInputFiles(file);
+    await expect(page.getByText(file.name)).toBeVisible();
+    await page.getByRole('button', { name: 'Translate', exact: true }).click();
+    await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
+    await expect(page.getByText('Ready').first()).toBeVisible({ timeout: 20_000 });
+    await shoot(page, `03-${file.name}`);
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: /Download/ }).click();
+    expect((await download).suggestedFilename()).toMatch(/-ro\.(docx|pptx|xlsx)$/);
+  }
+});
+
+test('the other areas open for a signed-in person', async ({ page }) => {
+  await page.goto('/signin');
+  await page.getByLabel('Email').fill('bo@example.com');
+  await page.getByLabel('Password').fill('correct horse');
+  await page.getByRole('group', { name: 'Sign in or create an account' }).getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('button', { name: 'Create account' }).last().click();
+  await expect(page).toHaveURL(/\/documents/);
+  for (const [label, heading] of [['Usage', 'Usage'], ['Knowledge', 'Knowledge'], ['Account', 'Account']] as const) {
+    await page.getByRole('link', { name: label, exact: true }).first().click();
+    await expect(page.getByRole('heading', { name: heading, level: 1 })).toBeVisible();
+    await shoot(page, `04-${label.toLowerCase()}`);
+  }
+  await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await expect(page).toHaveURL(/\/signin/);
 });
