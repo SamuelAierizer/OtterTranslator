@@ -31,11 +31,15 @@ only after tagging. No big media in context. Don't read .env. Don't call real MS
 
 ## Done
 - Stage 0: inventory, baseline, snapshot commit, tags old-final / pre-merge-snapshot.
+- Stage 1 (engine): recovered engine now in src/engine and compiles. 3 misnamed files fixed (sentances, rebuld, test-metrics->text-metrics; fits->fit).
+  Rebuilt: formats/ooxml/{package,limits,slots,copies}.ts, formats/drawingml/{paragraph,units}.ts, terms.ts; google-cloud.ts options/remaining.
+  Convention found: plain text has NO marker in canonical text ([f0] exists only in sent segments).
+  Legacy removed (git rm; tag old-final): docx-handler, guards, xml-parser, reconstructor, google-translator, ollama-translator.
+  CLI uses translateDocument. Tests: test/formats.engine.test.ts (3 formats e2e), test/ooxml.package.test.ts, old fidelity tests ported.
+  Old tag tests changed: markers are now repaired, not rejected (tag-mismatch + tag-structure tests updated).
 
 ## TODO (ordered)
-1. ADR 0001 (written with this handoff; refine as ported).
-2. Engine: rebuild missing modules so src/engine compiles; rename misnamed files; port formats docx/pptx/xlsx, reuse, verify.
-3. Fixtures + engine tests per format.
+1. Server: (src/server still OLD, fails tsc: guards.ts, queue.ts use translateDocx). Read generated/web/src/lib/api.ts for the API contract the UI expects.
 4. Server: password accounts, signup, streaming upload, worker, reports; adapt to new engine API.
 5. Web: package deps (vue, vite, ...), build, serve from Fastify; tests.
 6. Knowledge, usage, own keys, preview, corrections (port only what's supportable; record gaps).
