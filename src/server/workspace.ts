@@ -6,6 +6,7 @@ import { checkEdit } from '../engine/judge.js';
 import type { Issue, TranslationReport } from '../engine/types.js';
 import { anchorName } from '../engine/formats/anchors.js';
 import { getDb } from './db.js';
+import { termsFor, termsIn } from './knowledge.js';
 import type { Config } from './config.js';
 import { ParagraphLog, plainOf, publicOf, type PublicParagraph, type Stored } from './paragraphs.js';
 import type { Job } from './types.js';
@@ -28,6 +29,10 @@ export const issueKey = (issue: Pick<Issue, 'code' | 'blockId' | 'target'>): str
 const parse = <T>(text: string | null | undefined, fallback: T): T => {
   try { return text ? JSON.parse(text) as T : fallback; } catch { return fallback; }
 };
+
+/** The words that apply to a document. */
+export const jobTerms = (job: Pick<Job, 'user_id' | 'from_lang' | 'to_lang' | 'glossaries'>) =>
+  termsFor(job.user_id, job.from_lang, job.to_lang, job.glossaries ? parse<string[]>(job.glossaries, []) : null);
 
 export const filesOf = (config: Config, job: Pick<Job, 'id' | 'input_filename' | 'output_filename'>) => ({
   input: path.join(config.outputDir, job.input_filename),
@@ -96,7 +101,7 @@ export class Workspace {
     if (!log || !item) throw new WorkspaceError(404, 'This paragraph does not exist.');
     const same = log.all().filter((other) => other.position !== position && other.segments.length === item.segments.length && other.segments.every((segment, i) => segment.source === item.segments[i].source)).length;
     return {
-      ...publicOf(item, this.anchor(job)(item.blockId)), corrected: item.state === 'edited', same, terms: [],
+      ...publicOf(item, this.anchor(job)(item.blockId)), corrected: item.state === 'edited', same, terms: await termsIn(job.user_id, job.from_lang, job.to_lang, job.glossaries ? parse<string[]>(job.glossaries, []) : null, item.source),
       segments: item.segments.map((segment, i) => ({ source: segment.source, target: segment.target, machine: item.machine?.[i] ?? segment.target })),
       marks: item.marks,
     };
@@ -184,7 +189,7 @@ export class Workspace {
     if (!log || !files.output) return;
     let report: TranslationReport | undefined;
     const output = await rebuildDocument(await fs.readFile(files.input), {
-      from: job.from_lang, to: job.to_lang, paragraphs: log.all(), demo: this.config.demo,
+      from: job.from_lang, to: job.to_lang, paragraphs: log.all(), demo: this.config.demo, terms: await jobTerms(job),
       remedies: parse<string[]>(job.remedies, []),
       onReport: (made) => { report = made; },
       onParagraphs: (updates) => log.publish(updates),

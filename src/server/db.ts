@@ -139,6 +139,30 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
       UNIQUE(provider, month)
     );
 
+    CREATE TABLE IF NOT EXISTS glossaries (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      from_lang TEXT NOT NULL,
+      to_lang TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE TABLE IF NOT EXISTS terms (
+      id TEXT PRIMARY KEY,
+      glossary_id TEXT NOT NULL,
+      source TEXT NOT NULL,
+      target TEXT NOT NULL,
+      wrong TEXT DEFAULT '[]',
+      check_only INTEGER DEFAULT 0,
+      note TEXT DEFAULT '',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      FOREIGN KEY (glossary_id) REFERENCES glossaries(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_glossaries_user_id ON glossaries(user_id);
+    CREATE INDEX IF NOT EXISTS idx_terms_glossary_id ON terms(glossary_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
     CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at);
     CREATE INDEX IF NOT EXISTS idx_magic_tokens_email ON magic_tokens(email);
@@ -155,7 +179,7 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
   const added: Record<string, string> = {
     stage: "TEXT DEFAULT 'queued'", progress: 'INTEGER DEFAULT 0', retained_blocks: 'INTEGER DEFAULT 0', original_name: "TEXT DEFAULT 'document.docx'",
     format: "TEXT DEFAULT 'docx'", size: 'INTEGER DEFAULT 0', expires_at: 'TEXT', issues: 'INTEGER DEFAULT 0',
-    corrections: 'INTEGER DEFAULT 0', updating: 'INTEGER DEFAULT 0', checked: "TEXT DEFAULT '[]'", remedies: "TEXT DEFAULT '[]'",
+    corrections: 'INTEGER DEFAULT 0', updating: 'INTEGER DEFAULT 0', checked: "TEXT DEFAULT '[]'", remedies: "TEXT DEFAULT '[]'", glossaries: 'TEXT',
   };
   for (const [name, definition] of Object.entries(added)) {
     if (!columns.some(c => c.name === name)) await wrapped.run(`ALTER TABLE jobs ADD COLUMN ${name} ${definition}`);

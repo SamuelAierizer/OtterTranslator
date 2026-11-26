@@ -19,6 +19,7 @@ import {
 import { validateUpload } from './guards.js';
 import { purgeExpiredOutputs, removeJob } from './retention.js';
 import { Workspace, WorkspaceError, filesOf } from './workspace.js';
+import { KnowledgeError, addTerm, createGlossary, exportTable, importTable, listGlossaries, removeGlossary, removeTerm, termsOf } from './knowledge.js';
 import type { Job, User } from './types.js';
 
 /** Server dependencies and worker/logging switches, primarily for isolated tests. */
@@ -107,7 +108,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     }
   });
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, _req, reply) => {
-    if (error instanceof AuthError || error instanceof WorkspaceError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof AuthError || error instanceof WorkspaceError || error instanceof KnowledgeError) return reply.code(error.status).send({ error: error.message });
     if (error.code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ error: `This file is larger than ${Math.round(config.maxUploadBytes / 1024 / 1024)} MB, which is the most this server accepts.` });
     if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ error: error.statusCode === 429 ? 'Too many requests. Try again later.' : 'The request could not be understood.' });
     app.log.error(error);
@@ -230,6 +231,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
       }
       if (!name) throw new Error('Choose a file to translate.');
       if (![fields.from, fields.to].every((value) => value && LANGUAGE.test(value)) || fields.from === fields.to) throw new Error('Choose different source and target languages.');
+      const chosen = fields.glossaries ? fields.glossaries.split(',').filter(Boolean) : null;
+      if (chosen) {
+        const mine = new Set((await listGlossaries(user.id)).map((glossary) => glossary.id));
+        if (!chosen.every((item) => mine.has(item))) throw new Error('One of the word lists was not found.');
+      }
       const buffer = await fs.readFile(temporary);
       const format = validateUpload(buffer, name);
       const filename = `${id}-input${format.extension}`;
@@ -238,11 +244,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
       const now = new Date();
       // One conditional INSERT makes concurrent admissions atomic on our one SQLite writer.
       const inserted = await getDb().get<{ id: string }>(
-        `INSERT INTO jobs (id,user_id,input_filename,from_lang,to_lang,original_name,format,size,created_at,expires_at)
-         SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM jobs WHERE user_id=? AND status IN ('queued','running')) < ?
+        `INSERT INTO jobs (id,user_id,input_filename,from_lang,to_lang,original_name,format,size,created_at,expires_at,glossaries)
+         SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM jobs WHERE user_id=? AND status IN ('queued','running')) < ?
          AND (SELECT count(*) FROM jobs WHERE user_id=? AND julianday(created_at)>julianday('now','-1 day')) < ?
          AND (SELECT count(*) FROM jobs WHERE status IN ('queued','running')) < ? RETURNING id`,
-        [id, user.id, filename, fields.from, fields.to, name, format.id, buffer.length, now.toISOString(), new Date(now.getTime() + config.retentionDays * 86400_000).toISOString(),
+        [id, user.id, filename, fields.from, fields.to, name, format.id, buffer.length, now.toISOString(), new Date(now.getTime() + config.retentionDays * 86400_000).toISOString(), chosen ? JSON.stringify(chosen) : null,
           user.id, config.activeJobsPerUser, user.id, config.uploadsPerDay, config.queuedJobsTotal],
       );
       if (!inserted) {
@@ -279,17 +285,21 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     jobQueue.notify();
     return { status: 'queued' };
   });
-  app.post<ById>('/api/jobs/:id/again', async (req, reply) => {
+  app.post<ById & { Body: { glossaries?: unknown } }>('/api/jobs/:id/again', async (req, reply) => {
     const user = await need(req);
     const job = await own(req, user);
+    const mine = new Set((await listGlossaries(user.id)).map((glossary) => glossary.id));
+    const given = req.body?.glossaries;
+    if (given !== undefined && (!Array.isArray(given) || !given.every((item) => typeof item === 'string' && mine.has(item)))) throw new WorkspaceError(400, 'One of the word lists was not found.');
+    const chosen = Array.isArray(given) ? JSON.stringify(given) : job.glossaries;
     const id = randomUUID();
     const filename = `${id}-input${formatById(job.format as FormatId).extension}`;
     await fs.copyFile(filesOf(config, job).input, path.join(config.outputDir, filename));
     const now = new Date();
     const inserted = await getDb().get<{ id: string }>(
-      `INSERT INTO jobs (id,user_id,input_filename,from_lang,to_lang,original_name,format,size,created_at,expires_at)
-       SELECT ?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM jobs WHERE user_id=? AND status IN ('queued','running')) < ? RETURNING id`,
-      [id, user.id, filename, job.from_lang, job.to_lang, job.original_name, job.format, job.size, now.toISOString(), new Date(now.getTime() + config.retentionDays * 86400_000).toISOString(), user.id, config.activeJobsPerUser],
+      `INSERT INTO jobs (id,user_id,input_filename,from_lang,to_lang,original_name,format,size,created_at,expires_at,glossaries)
+       SELECT ?,?,?,?,?,?,?,?,?,?,? WHERE (SELECT count(*) FROM jobs WHERE user_id=? AND status IN ('queued','running')) < ? RETURNING id`,
+      [id, user.id, filename, job.from_lang, job.to_lang, job.original_name, job.format, job.size, now.toISOString(), new Date(now.getTime() + config.retentionDays * 86400_000).toISOString(), chosen, user.id, config.activeJobsPerUser],
     );
     if (!inserted) {
       await fs.unlink(path.join(config.outputDir, filename));
@@ -349,6 +359,20 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
       .header('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`)
       .send(createReadStream(file));
   });
+
+  // --- Word lists
+  app.get('/api/glossaries', async (req) => listGlossaries((await need(req)).id));
+  app.post<{ Body: { name?: unknown; from?: unknown; to?: unknown } }>('/api/glossaries', async (req, reply) => reply.code(201).send(await createGlossary((await need(req)).id, req.body ?? {})));
+  app.delete<ById>('/api/glossaries/:id', async (req) => { await removeGlossary((await need(req)).id, req.params.id); return { status: 'ok' }; });
+  app.get<ById>('/api/glossaries/:id/terms', async (req) => termsOf((await need(req)).id, req.params.id));
+  app.post<ById & { Body: Record<string, unknown> }>('/api/glossaries/:id/terms', async (req, reply) => reply.code(201).send(await addTerm((await need(req)).id, req.params.id, req.body ?? {})));
+  app.delete<ById>('/api/terms/:id', async (req) => { await removeTerm((await need(req)).id, req.params.id); return { status: 'ok' }; });
+  app.post<ById & { Body: { table?: unknown } }>('/api/glossaries/:id/import', { bodyLimit: 6 * 1024 * 1024 }, async (req) => {
+    if (typeof req.body?.table !== 'string' || req.body.table.length > 5 * 1024 * 1024) throw new KnowledgeError(400, 'Choose a table of words to import.');
+    return importTable((await need(req)).id, req.params.id, req.body.table);
+  });
+  app.get<ById>('/api/glossaries/:id/export', async (req, reply) =>
+    reply.type('text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="words.csv"').send(await exportTable((await need(req)).id, req.params.id)));
 
   // --- The web app
   const webRoot = options.webRoot ?? path.join(process.cwd(), 'web', 'dist');

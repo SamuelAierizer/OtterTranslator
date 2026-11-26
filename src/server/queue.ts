@@ -7,7 +7,7 @@ import type { TranslationReport } from '../engine/types.js';
 import { getDb } from './db.js';
 import type { Config } from './config.js';
 import { ParagraphLog } from './paragraphs.js';
-import { filesOf, type Workspace } from './workspace.js';
+import { filesOf, jobTerms, type Workspace } from './workspace.js';
 import type { Job, QuotaStore } from './types.js';
 
 const FAILURE_TEXT: Record<string, string> = {
@@ -94,6 +94,7 @@ export class JobQueue {
         to: job.to_lang,
         backend: this.config.demo ? 'identity' : 'composite',
         quota: this.quotaStore,
+        terms: await jobTerms(job),
         verify: process.env.ENABLE_LLM_REVIEW === 'true',
         onParagraphs: (paragraphs) => { log.publish(paragraphs); log.reading = false; },
         onReport: (made) => { report = made; },

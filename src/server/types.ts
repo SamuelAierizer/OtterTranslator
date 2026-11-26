@@ -50,6 +50,8 @@ export interface Job {
   checked: string;
   /** JSON: places whose remedy is applied. */
   remedies: string;
+  /** JSON: the word lists chosen for it; null for all that fit its languages. */
+  glossaries: string | null;
 }
 
 export interface QuotaUsage {
