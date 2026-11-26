@@ -24,6 +24,9 @@ export const REVIEW_SYSTEM_PROMPT = [
   'as-is: same spelling, same numbers, same count, wrapping the corresponding translated words.',
   'Never add, drop, renumber or reword a tag.',
   '',
+  'Some requests list prescribed wording. Where a source text has such a term, its translation must',
+  'use the wording given for it, inflected as the sentence needs.',
+  '',
   'Return one entry per input pair, with the same index, in the same order. If a translation is',
   'already correct, return it unchanged. Output only the translated text — no commentary, no',
   'explanation of what you changed.',
@@ -50,7 +53,7 @@ export const REVIEW_RESPONSE_SCHEMA = {
   additionalProperties: false,
 } as const;
 
-export function buildReviewUserMessage(pairs: ReviewPair[], from: string, to: string): string {
+export function buildReviewUserMessage(pairs: ReviewPair[], from: string, to: string, terms: Array<{ source: string; target: string }> = []): string {
   const payload = pairs.map((pair, index) => ({
     index,
     source: pair.source,
@@ -60,6 +63,7 @@ export function buildReviewUserMessage(pairs: ReviewPair[], from: string, to: st
   return [
     `Source language: ${from}. Target language: ${to}.`,
     `Review these ${pairs.length} pairs and return ${pairs.length} entries.`,
+    ...(terms.length ? [`Prescribed wording: ${terms.map((term) => `${JSON.stringify(term.source)} = ${JSON.stringify(term.target)}`).join('; ')}`] : []),
     JSON.stringify(payload),
   ].join('\n');
 }

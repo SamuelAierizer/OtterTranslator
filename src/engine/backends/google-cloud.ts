@@ -1,4 +1,4 @@
-import type { TranslationBackend } from '../backend.js';
+import type { Reply, TranslationBackend } from '../backend.js';
 import { RateLimiter } from '../rate-limit.js';
 import { InMemoryQuotaStore, QuotaLedger } from '../quota.js';
 import type { QuotaStore } from '../types.js';
@@ -6,14 +6,25 @@ import { translatePacked } from './batching.js';
 import { providerRequest } from './request.js';
 import { normalizeTranslation } from '../tags.js';
 export const GOOGLE_CLOUD_MONTHLY_CHAR_LIMIT = 500_000;
+export interface GoogleOptions {
+  /** Characters a month that may be used; null for no limit but the bill. */
+  limit?: number | null;
+  /** What the account is called when its characters are used up. */
+  label?: string;
+}
+
 export class GoogleCloudTranslationBackend implements TranslationBackend {
   name = 'google-cloud';
   private rateLimiter = new RateLimiter({ tokensPerSecond: 50 });
   private ledger: QuotaLedger;
-  constructor(private apiKey = process.env.GOOGLE_CLOUD_API_KEY || '', quota: QuotaStore = new InMemoryQuotaStore()) {
-    this.ledger = new QuotaLedger(this.name, GOOGLE_CLOUD_MONTHLY_CHAR_LIMIT, quota);
+  constructor(private apiKey = process.env.GOOGLE_CLOUD_API_KEY || '', quota: QuotaStore = new InMemoryQuotaStore(), options: GoogleOptions = {}) {
+    const limit = options.limit === undefined ? GOOGLE_CLOUD_MONTHLY_CHAR_LIMIT : options.limit ?? Number.MAX_SAFE_INTEGER;
+    this.ledger = new QuotaLedger(this.name, limit, quota, options.label);
   }
-  async translateBatch(texts: string[], from: string, to: string, signal?: AbortSignal): Promise<string[]> {
+  /** Characters left this month; none without a key. */
+  async remaining(): Promise<number> { return this.apiKey ? this.ledger.remaining() : 0; }
+  prepare(characters: number): Promise<void> { return this.ledger.assertAvailable(characters); }
+  async translateBatch(texts: string[], from: string, to: string, signal?: AbortSignal): Promise<Array<string | Reply>> {
     await this.ledger.assertAvailable(texts.reduce((sum, t) => sum + t.length, 0));
     // 10K UTF-16 units keeps even JSON-escaped input comfortably below Basic's 100K byte cap.
     return translatePacked(texts, 10_000, 128, async batch => {

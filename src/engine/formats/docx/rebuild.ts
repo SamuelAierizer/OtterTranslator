@@ -1,6 +1,7 @@
 import type { Document } from '@xmldom/xmldom';
-import { BREAKS_KEY } from './xml-parser.js';
-import type { BreakInfo } from './xml-parser.js';
+import { BREAKS_KEY } from '../../canonical.js';
+import { HYPHENS_KEY } from './parse.js';
+import type { BreakInfo } from './parse.js';
 
 const W_NAMESPACE = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -59,39 +60,21 @@ function createRun(dom: Document, rPrNode: any): any {
 }
 
 /**
- * Append text to a run, turning tab characters into <w:tab/> elements.
+ * Append text to a run, turning tab characters, and with `hyphens` the special hyphens, back into
+ * their elements.
  */
-function appendText(dom: Document, rNode: any, textContent: string): void {
-  const segments = textContent.split('\t');
-  for (let i = 0; i < segments.length; i++) {
-    if (segments[i] !== '') {
+function appendText(dom: Document, rNode: any, textContent: string, hyphens: boolean): void {
+  for (const segment of textContent.split(hyphens ? /([\t\u2011\u00ad])/ : /(\t)/)) {
+    const element = segment === '\t' ? 'w:tab' : !hyphens ? null : segment === '\u2011' ? 'w:noBreakHyphen' : segment === '\u00ad' ? 'w:softHyphen' : null;
+    if (element) {
+      rNode.appendChild(dom.createElementNS(W_NAMESPACE, element));
+    } else if (segment !== '') {
       const tNode = dom.createElementNS(W_NAMESPACE, 'w:t');
       tNode.setAttribute('xml:space', 'preserve');
-      tNode.textContent = segments[i];
+      tNode.textContent = segment;
       rNode.appendChild(tNode);
     }
-    if (i < segments.length - 1) {
-      rNode.appendChild(dom.createElementNS(W_NAMESPACE, 'w:tab'));
-    }
   }
-}
-
-/**
- * Create a container node (hyperlink, ins, smartTag, sdt, fldSimple)
- */
-function createContainerNode(dom: Document, nodeName: string): any {
-  if (nodeName === 'w:hyperlink') {
-    return dom.createElementNS(W_NAMESPACE, 'w:hyperlink');
-  } else if (nodeName === 'w:ins') {
-    return dom.createElementNS(W_NAMESPACE, 'w:ins');
-  } else if (nodeName === 'w:smartTag') {
-    return dom.createElementNS(W_NAMESPACE, 'w:smartTag');
-  } else if (nodeName === 'w:sdt') {
-    return dom.createElementNS(W_NAMESPACE, 'w:sdt');
-  } else if (nodeName === 'w:fldSimple') {
-    return dom.createElementNS(W_NAMESPACE, 'w:fldSimple');
-  }
-  return null;
 }
 
 export function reconstructParagraph(
@@ -102,6 +85,7 @@ export function reconstructParagraph(
 ): void {
   const tokens = parseTranslatedText(translatedText);
   const breaks: BreakInfo[] = styleMap.get(BREAKS_KEY) ?? [];
+  const hyphens = Boolean(styleMap.get(HYPHENS_KEY));
   let breakIndex = 0;
 
   let pPrNode: any = null;
@@ -121,7 +105,7 @@ export function reconstructParagraph(
   }
 
   // Open containers; the innermost is where new runs go.
-  const elementStack: Array<{ node: any; containerId: string | null }> = [{ node: wpNode, containerId: null }];
+  const elementStack: Array<{ node: any; containerId: string | null; after?: any[] }> = [{ node: wpNode, containerId: null }];
   // The [fN] whose text is currently being written, if any.
   let activeStyleId: string | null = null;
   // The run content is currently appended to, and the formatting it was opened with. Consecutive
@@ -133,6 +117,13 @@ export function reconstructParagraph(
   const closeRun = () => {
     currentRun = null;
     currentRunKey = null;
+  };
+  /** Leaves containers from the innermost out, finishing fields on the way. */
+  const closeContainers = (depth: number): void => {
+    while (elementStack.length > depth) {
+      const { node, after } = elementStack.pop()!;
+      for (const piece of after ?? []) node.appendChild(piece.cloneNode(true));
+    }
   };
   const runFor = (key: string, rPr: any): any => {
     if (currentRun && currentRunKey === key) return currentRun;
@@ -146,7 +137,7 @@ export function reconstructParagraph(
     if (token.type === 'text') {
       const key = activeStyleId ?? '';
       const rPr = activeStyleId ? styleMap.get(activeStyleId) : null;
-      appendText(dom, runFor(key, rPr), token.content || '');
+      appendText(dom, runFor(key, rPr), token.content || '', hyphens);
     } else if (token.type === 'run-open') {
       activeStyleId = token.styleId || null;
       closeRun();
@@ -171,16 +162,15 @@ export function reconstructParagraph(
       closeRun();
       const containerId = token.containerId || '';
       const containerMeta = styleMap.get(containerId);
-      const containerNode = containerMeta ? createContainerNode(dom, containerMeta.nodeName) : null;
-      if (containerNode) {
-        if (containerMeta.attributes) {
-          for (const [attrName, attrValue] of Object.entries(containerMeta.attributes)) {
-            (containerNode as any).setAttribute(attrName, attrValue as string);
-          }
-        }
+      if (containerMeta?.nodeName === 'complex-field') {
+        // A field's code is not an element around its result but runs before and after it.
+        for (const node of containerMeta.before) parentNode().appendChild(node.cloneNode(true));
+        elementStack.push({ node: parentNode(), containerId, after: containerMeta.after });
+      } else if (containerMeta) {
+        const containerNode = containerMeta.template.cloneNode(false);
         parentNode().appendChild(containerNode);
+        for (const property of containerMeta.properties) containerNode.appendChild(property.cloneNode(true));
         if (containerMeta.nodeName === 'w:sdt') {
-          for (const property of containerMeta.properties ?? []) containerNode.appendChild(property.cloneNode(true));
           const content = containerMeta.contentTemplate?.cloneNode(false) ?? dom.createElementNS(W_NAMESPACE, 'w:sdtContent');
           containerNode.appendChild(content);
           elementStack.push({ node: content, containerId });
@@ -189,21 +179,22 @@ export function reconstructParagraph(
     } else if (token.type === 'container-close') {
       closeRun();
       const depth = elementStack.findIndex((entry) => entry.containerId === token.containerId);
-      if (depth > 0) elementStack.length = depth;
+      if (depth > 0) closeContainers(depth);
     } else if (token.type === 'placeholder') {
       const placeholderId = token.styleId || '';
       const preservedMeta = styleMap.get(placeholderId);
       if (preservedMeta?.literal) {
-        appendText(dom, runFor(activeStyleId ?? '', activeStyleId ? styleMap.get(activeStyleId) : null), preservedMeta.literal);
+        appendText(dom, runFor(activeStyleId ?? '', activeStyleId ? styleMap.get(activeStyleId) : null), preservedMeta.literal, false);
       } else if (preservedMeta && preservedMeta.nodeName === 'preserved-run') {
         closeRun();
-        const preservedRun = (preservedMeta.originalNode as any).cloneNode(true);
+        const copies = (preservedMeta.originalNodes ?? [preservedMeta.originalNode]).map((node: any) => node.cloneNode(true));
         if (preservedMeta.wrapper) {
           const wrapper = preservedMeta.wrapper.cloneNode(true);
-          wrapper.appendChild(preservedRun);
+          for (const copy of copies) wrapper.appendChild(copy);
           parentNode().appendChild(wrapper);
-        } else parentNode().appendChild(preservedRun);
+        } else for (const copy of copies) parentNode().appendChild(copy);
       }
     }
   }
+  closeContainers(1);
 }

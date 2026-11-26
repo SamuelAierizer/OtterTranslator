@@ -11,6 +11,7 @@
 
 import { validateTags } from '../tags.js';
 import { createVerifyProviders, type ChatProvider } from './provider.js';
+import type { TermList } from '../terms.js';
 import {
   REVIEW_SYSTEM_PROMPT,
   REVIEW_RESPONSE_SCHEMA,
@@ -30,6 +31,8 @@ export interface VerifyOptions {
   batchSize?: number;
   /** Maximum source+translation characters per request; keeps batches inside the context cap. */
   maxBatchChars?: number;
+  /** Prescribed wording; a request only lists what occurs in it. */
+  terms?: TermList;
   signal?: AbortSignal;
   onProgress?: (reviewed: number, total: number) => void;
 }
@@ -165,7 +168,8 @@ export async function verifyTranslations(
     const userMessage = buildReviewUserMessage(
       batch.map((candidate) => candidate.pair),
       opts.from,
-      opts.to
+      opts.to,
+      [...new Set(batch.flatMap((candidate) => opts.terms?.present(candidate.pair.source) ?? []))]
     );
 
     let corrections: string[] | null = null;
