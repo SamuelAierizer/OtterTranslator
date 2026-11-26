@@ -1,14 +1,14 @@
 {
-  "name": "docx-translate-pipeline",
+  "name": "ottertranslator",
   "version": "2.0.0",
-  "description": "OtterTranslator: allowlisted DOCX translation with a browser UI, persistent quotas and safe formatting fallback",
+  "description": "OtterTranslator: translates Word, PowerPoint and Excel files without breaking their formatting. Fastify server and Vue web app.",
   "main": "dist/cli.js",
   "type": "module",
   "bin": {
-    "docx-translate": "./dist/cli.js"
+    "ottertranslator": "./dist/cli.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && npm run build:web",
     "start": "node dist/cli.js",
     "dev": "tsx src/cli.ts",
     "test": "node --test --import tsx test/**/*.test.ts",
@@ -17,7 +17,12 @@
     "server:dev": "node --env-file-if-exists=.env --import tsx src/server/index.ts",
     "test:browser": "playwright test",
     "check:tools": "tsc -p tsconfig.tools.json",
-    "mailbox": "node --import tsx scripts/dev-mailbox.ts"
+    "mailbox": "node --import tsx scripts/dev-mailbox.ts",
+    "build:web": "vite build web",
+    "dev:web": "vite web",
+    "check:web": "vue-tsc --noEmit -p web/tsconfig.json",
+    "test:web": "vitest run --root web",
+    "check": "tsc --noEmit && npm run check:tools && npm run check:web"
   },
   "dependencies": {
     "@fastify/cookie": "11.0.2",

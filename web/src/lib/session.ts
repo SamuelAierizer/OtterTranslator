@@ -7,6 +7,8 @@ export interface FileFormat { id: string; /** With the dot. */ extension: string
 export interface SessionInfo {
   user: SessionUser | null;
   registration: 'open' | 'closed' | 'allowlist';
+  /** Whether people need an invitation code to create an account. */
+  signupCode: boolean;
   emailLinks: boolean;
   demo: boolean;
   preview: boolean;

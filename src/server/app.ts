@@ -139,7 +139,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     const user = await userFor(req);
     return {
       user: user ? { email: user.email, createdAt: user.created_at, hasPassword: Boolean(user.password_hash), needsCurrentPassword: Boolean(user.password_hash) } : null,
-      registration: config.registration, emailLinks, demo: config.demo, preview: config.preview,
+      registration: config.registration, signupCode: Boolean(config.signupCode), emailLinks, demo: config.demo, preview: config.preview,
       formats: FORMATS.map(({ id, extension, name, program }) => ({ id, extension, name, program })),
       limits: { maxUploadBytes: config.maxUploadBytes, uploadsPerDay: config.uploadsPerDay, activeJobs: config.activeJobsPerUser, retentionDays: config.retentionDays },
     };
