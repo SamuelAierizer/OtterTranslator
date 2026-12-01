@@ -1,4 +1,10 @@
-# Provider checks — 2026-11-03
+# Provider checks
+
+## Live smoke check — 2026-11-27
+
+Microsoft successfully translated the eleven-character sentence `Jó reggelt!` from Hungarian to Romanian as `Bună dimineața!`. The successful request reserved 11 characters in the persistent ledger; an earlier network-blocked attempt also reserved 11. This verifies credential loading, region and a small translation through the actual backend. It does not establish account tier, remaining Azure allowance, marker fidelity or Office output quality. `npm run check:provider` now defaults to this tiny check; `--full` explicitly selects the larger diagnostics.
+
+## Historical documentation research — 2026-11-03
 
 Public documentation was checked during v1 implementation. **No account dashboard, provider credentials, SMTP credentials or live translation was available**, so account entitlements and actual remaining allowances are unverified. Historical spike files are research snapshots, not guarantees.
 

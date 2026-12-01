@@ -1,43 +1,41 @@
-# Deploying OtterTranslator
+# Deploy OtterTranslator
 
-## Prepare accounts
+Build one Fastify server serving the compiled Vue app. Run one replica: SQLite, the queue and the usage ledger are local. The runtime includes LibreOffice Writer, Impress and Calc for DOCX/PPTX/XLSX page previews. The same server serves owner-protected PDFs.
 
-1. Obtain an existing SMTP submission account and authorized sender. Check delivery to each approved user's mailbox.
-2. Create or select a **dedicated Azure Translator F0** resource; confirm F0 in the portal, region, keys and remaining monthly allowance. Do not select S1/pay-as-you-go for the zero-spend target.
-3. Google fallback is optional: leave the key empty until a dedicated project, API restrictions, remaining shared monthly credit and provider quota controls are verified. Budget alerts alone do not stop charges. Review [provider notes](providers.md). Leave review disabled until its accounts are checked.
-4. Set `EMAIL_ALLOWLIST`, `ORIGIN=https://your-host.example`, SMTP and provider values as environment secrets. Never commit `.env`.
+## Docker and Coolify
 
-## Docker
+1. Copy `.env.example` to `.env`; configure provider credentials, `ORIGIN` and registration policy. Password sign-in needs no SMTP.
+2. Set `ORIGIN` to the exact public HTTPS origin. Terminate TLS at the reverse proxy. Configure `TRUST_PROXY` only for trusted proxy addresses/topology.
+3. Run `docker compose up --build -d`. Compose binds port 3000 to loopback. In Coolify, expose container port 3000 through its proxy and supply environment settings through Coolify.
+4. Persist `/data` as a named volume. Both `/data/app.db` and `/data/outputs` are required. Preserve the quota ledger when recreating containers.
+5. Check `/healthz`, create an account, upload a small file, download it, and restart the container to verify persistence.
 
-```sh
-cp .env.example .env
-# Set the values above. For local HTTP container testing set NODE_ENV=development in .env.
-docker compose up --build -d
-docker compose ps
-docker compose logs --tail=100
-curl --fail http://127.0.0.1:3000/healthz
-```
+The build stage installs build dependencies and compiles TypeScript and Vue. The runtime contains production dependencies, server output and `web/dist`, runs as the unprivileged Node user and drops Linux capabilities through Compose. `.env`, local documents, recovery files and local runtime data are excluded from the build context.
 
-The Docker image runs as uid/gid 1000, with a healthcheck and 512 MiB Node heap. Compose mounts a named volume at `/data`, limits memory to 1 GiB and CPU to 1 core, enables init, drops capabilities and allows 45 seconds for shutdown. Container production mode requires an HTTPS ORIGIN; expose it through a TLS reverse proxy. The host binding is localhost by default. Do not scale above one replica.
+Compose currently allows 1 CPU and 2 GiB RAM; Node's heap is capped at 512 MiB. These limits need measurement with representative documents. Lower upload limits or concurrency if necessary; archive expansion and LibreOffice conversion consume more memory than compressed file size suggests.
 
-## Coolify
+## Access and retention
 
-1. Add this Git repository as a Docker Compose application using `compose.yaml`, or use its Dockerfile with equivalent runtime settings.
-2. Set the application domain with HTTPS and route the proxy to container port 3000. Set ORIGIN to that exact HTTPS origin. Keep healthcheck path `/healthz`; readiness requires SQLite to respond.
-3. Enter `.env.example` values as Coolify environment secrets. Set `NODE_ENV=production`, DB_PATH=/data/app.db, OUTPUT_DIR=/data/outputs, NODE_OPTIONS=--max-old-space-size=512.
-4. Persist `/data` across deploys. Named volumes created by Compose start with the image directory's node ownership. For a bind mount, create the directory and grant uid/gid 1000 read/write access before deploying; do not run the container as root to work around permissions.
-5. Enforce **one replica**, 1 vCPU, 1 GiB memory, 45-second stop grace, and init. A 2 GiB host leaves more room for the proxy/OS. With Dockerfile mode configure these in Coolify's resource/runtime settings.
-6. Deploy only after authorization. Check health, real sign-in delivery, upload, progress, download and a restart. Confirm browser cookies include Secure; verify another user cannot fetch the job. Inspect a representative translated output in Word.
+Use `REGISTRATION=closed` after provisioning accounts, or `REGISTRATION=allowlist` with `EMAIL_ALLOWLIST`. A `SIGNUP_CODE` can additionally gate registration. Configure SMTP only when email sign-in links are wanted.
 
-## Operations
+Document retention defaults to seven days, configurable with `RETENTION_DAYS`. Application cleanup does not delete backups or data retained by translation providers. Back up the database and artifact directory consistently, protect backups as document data, and test restoration. Do not expose SQLite or the artifact directory through an external file server.
 
-- `/healthz` is a minimal unauthenticated DB liveness check. Job contents and quota/account details are not exposed there. Logs contain lifecycle/error information, never magic links or document contents.
-- Stop the app before a full `/data` backup/restore, preserving app.db and WAL/SHM together. Prefer SQLite's online backup API if downtime is impossible. Backups contain email/session data and documents; encrypt them and apply a separate retention policy. The app's deletion window does not erase external backups.
-- Never delete or reset quota counters when updating the app. If the ledger is lost or restored from an older backup, disable provider keys until you reconcile the provider dashboards; otherwise the local ledger understates usage.
-- Startup migrations add job progress fields to existing databases. Back up before upgrading; rollback requires a compatible binary or restoring the backup and reconciling provider usage.
-- Queued jobs resume after restart; interrupted running jobs become failed and require an explicit new upload. Watch maintenance errors for disk permission/full-volume problems. Old files remain until deletion succeeds, and are inaccessible through the API after expiry.
-- Test a near-limit document and record maximum resident memory, runtime, provider failure, quota exhaustion and cleanup on the actual host before calling the deployment validated. Build-only or identity checks do not establish real translation quality or resource headroom.
+## Operational checks
 
-## External checks still required
+Monitor disk space, process memory, failed jobs, provider quota and cleanup errors. Confirm that HTTP routes cannot retrieve another account's files. Running jobs interrupted by restart need an explicit retry; do not automatically repeat real translations when investigating an outage.
 
-No credentials, target VPS or authorized external deployment were available during local implementation. Confirm account-specific limits, SMTP delivery, real translation quality, image build/start, volume ownership, HTTPS/proxy configuration and VPS peak memory before production use. Docker CLI availability alone does not validate a container build.
+`npm run check:provider` sends only eleven characters by default. It is a manual diagnostic, never a health check. CI and the Docker health check do not call providers.
+
+## Verification still required
+
+The Docker daemon was unavailable during the current local maintenance pass. A successful image build and container smoke test remain release requirements, as do HTTPS/session validation on the target deployment and representative Office-opened output checks.
+
+## Preview rendering
+
+`PREVIEW` defaults to enabled when a LibreOffice executable is found. Set `PREVIEW=false` to disable it, or `LIBREOFFICE_PATH` to override executable discovery. Restart the server after installing the renderer or changing these settings. No provider API is called to generate a preview.
+
+Conversions use temporary copies, isolated disposable Office profiles, prepared Office packages with foreign content removed, no inherited provider credentials, a single conversion queue, a 60-second timeout and 32 MiB PDF cap. Exports show the first 300 pages. Temporary conversion files are removed when the process completes, fails or is cancelled during graceful shutdown. A host crash can leave OS temporary files; normal host temporary-directory cleanup should cover them. The renderer runs as the app's unprivileged user, not in a separate OS sandbox.
+
+PDFs and cache stamps live alongside each document and are removed on deletion/account removal/expiry. Correcting a translation invalidates only its translated preview. Rendering failures never invalidate the translated Office download. Fonts and pagination may differ from Microsoft Office; use Office for final fidelity checks. Excel uses printable sheet layout.
+
+The export switches follow the [LibreOffice PDF export documentation](https://help.libreoffice.org/latest/en-US/text/shared/guide/pdf_params.html).

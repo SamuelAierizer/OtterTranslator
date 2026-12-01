@@ -1,4 +1,6 @@
-# Findings
+# Historical findings
+
+This records the pre-merge DOCX application. Its test counts and implementation descriptions are historical; see README.md and PLAN.md for the current three-format application.
 
 Imported from Taiga's sandbox on 2026-11-13 and integrated into the main project.
 All 22 findings are fixed. The descriptions below retain the original reproduction evidence;

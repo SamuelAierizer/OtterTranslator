@@ -46,7 +46,7 @@ const canCreate = computed(() => info.value?.registration !== 'closed');
 
 <template>
   <main class="grid min-h-dvh place-items-center bg-desk p-4">
-    <div class="w-full max-w-sm rounded-2xl border bg-card p-6 shadow-island">
+    <div class="w-full max-w-sm rounded-lg border bg-card p-6 shadow-island">
       <div class="mb-6 flex items-center gap-3"><OtterMark /><h1 class="text-lg font-semibold tracking-tight">OtterTranslator</h1></div>
 
       <template v-if="token">

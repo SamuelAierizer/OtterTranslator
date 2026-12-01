@@ -8,3 +8,11 @@ data
 *.pdf
 *.db*
 test
+
+web/dist
+generated
+.scratch
+test-results
+playwright-report
+*.pptx
+*.xlsx

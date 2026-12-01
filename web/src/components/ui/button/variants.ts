@@ -6,8 +6,8 @@ export const buttonClasses = cva(
     variants: {
       variant: {
         default: 'bg-secondary text-secondary-foreground hover:bg-secondary/70',
-        primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        outline: 'border bg-card hover:bg-accent',
+        primary: 'bg-primary text-primary-foreground hover:bg-primary-strong',
+        outline: 'border border-input bg-card hover:bg-accent',
         ghost: 'text-muted-foreground hover:bg-accent hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
       },

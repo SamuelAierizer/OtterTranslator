@@ -95,7 +95,7 @@ function splitLine(line: string, separator: string): string[] {
 
 /** Reads a table: word, translation, and optionally wrong translations (separated by `|`) and a note. */
 export function parseTable(text: string): Array<{ source: string; target: string; wrong: string[]; note: string }> {
-  const lines = text.replace(/^﻿/, '').split(/\r?\n/).filter((line) => line.trim());
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim());
   if (!lines.length) return [];
   const separator = [',', ';', '\t'].map((candidate) => [candidate, lines[0].split(candidate).length] as const).sort((a, b) => b[1] - a[1])[0][0];
   const rows = lines.map((line) => splitLine(line, separator));

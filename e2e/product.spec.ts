@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import AdmZip from 'adm-zip';
 import { makeDocx, makePptx, makeXlsx } from '../test/support/ooxml.js';
 
 const shots = process.env.SHOTS_DIR;
@@ -31,10 +32,40 @@ test('create an account, translate each kind of file, read, correct and download
     await expect(page).toHaveURL(/\/documents\/[0-9a-f-]{36}$/);
     await expect(page.locator('main :visible', { hasText: 'Ready' }).first()).toBeVisible({ timeout: 20_000 });
     await shoot(page, `03-${file.name}`);
+    if (file.name.endsWith('.docx')) {
+      const textView = page.getByRole('button', { name: 'Text', exact: true });
+      if (await textView.count()) await textView.click();
+      await page.locator('[data-paragraph="1"]').click();
+      const editor = page.getByRole('textbox', { name: 'Translation', exact: true });
+      await expect(editor).toBeVisible();
+      await editor.fill('Greetings from the browser test.');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Undo correction' })).toBeVisible();
+      const jobId = new URL(page.url()).pathname.split('/').pop();
+      await expect.poll(async () => {
+        const response = await page.request.get(`/api/download/${jobId}`);
+        return response.ok() ? new AdmZip(await response.body()).readAsText('word/document.xml') : '';
+      }).toContain('Greetings from the browser test.');
+      await page.getByRole('button', { name: 'Undo correction' }).click();
+      await expect.poll(async () => {
+        const response = await page.request.get(`/api/download/${jobId}`);
+        return response.ok() ? new AdmZip(await response.body()).readAsText('word/document.xml') : 'Greetings from the browser test.';
+      }).not.toContain('Greetings from the browser test.');
+    }
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: /Download/ }).click();
     expect((await download).suggestedFilename()).toMatch(/-ro\.(docx|pptx|xlsx)$/);
   }
+  await page.goto('/documents/new');
+  const documents = page.getByRole('link', { name: /report|deck|budget/ });
+  await expect(documents).toHaveCount(3);
+  await shoot(page, '05-document-list');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole('heading', { name: 'New translation' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose a file' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await shoot(page, '06-mobile-new');
+
 });
 
 test('the other areas open for a signed-in person', async ({ page }) => {
@@ -51,4 +82,18 @@ test('the other areas open for a signed-in person', async ({ page }) => {
   }
   await page.getByRole('button', { name: 'Sign out' }).first().click();
   await expect(page).toHaveURL(/\/signin/);
+});
+
+ test('light is the default on dark devices; dark and system are opt-in', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/signin');
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await page.evaluate(() => localStorage.setItem('otter.theme', 'dark'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.evaluate(() => localStorage.setItem('otter.theme', 'system'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
 });

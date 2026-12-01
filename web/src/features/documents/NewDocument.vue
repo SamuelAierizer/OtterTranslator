@@ -86,12 +86,12 @@ onScopeDispose(() => cancel.abort());
       <Notice v-if="error" kind="error" class="mt-5">{{ error }}</Notice>
 
       <div
-        data-dropzone :data-over="over" class="mt-6 rounded-2xl border-2 border-dashed p-8 text-center transition-colors" :class="over ? 'border-primary bg-primary/6' : 'border-input'"
+        data-dropzone :data-over="over" class="mt-6 rounded-lg border-2 border-dashed p-8 text-center transition-colors" :class="over ? 'border-primary bg-primary/6' : 'border-input'"
         @dragenter.prevent="over = true" @dragover.prevent @dragleave="onLeave" @drop.prevent="onDrop"
       >
         <input ref="picker" type="file" :accept="endings.join()" class="hidden" aria-label="Document" @change="onPick">
         <template v-if="file">
-          <div class="mx-auto flex max-w-md items-center gap-3 rounded-xl bg-muted px-4 py-3 text-left">
+          <div class="mx-auto flex max-w-md items-center gap-3 rounded-lg bg-muted px-4 py-3 text-left">
             <FormatIcon :format="formats.find(({ extension }) => file!.name.toLowerCase().endsWith(extension))?.id ?? ''" class="size-6 text-primary" />
             <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium">{{ file.name }}</p><p class="text-[13px] text-muted-foreground">{{ bytes(file.size) }}</p></div>
             <Button v-if="sent === null" variant="ghost" size="icon-sm" aria-label="Remove file" @click="file = null; error = null"><X /></Button>
@@ -121,7 +121,7 @@ onScopeDispose(() => cancel.abort());
         </div>
         <Progress :value="sent * 100" label="Upload progress" />
       </div>
-      <Button v-else size="lg" class="mt-6 w-full" :disabled="blocked" @click="translate">Translate</Button>
+      <Button v-else variant="primary" size="lg" class="mt-6 w-full" :disabled="blocked" @click="translate">Translate</Button>
     </div>
   </Island>
 </template>

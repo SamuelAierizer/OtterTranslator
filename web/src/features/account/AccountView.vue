@@ -29,7 +29,7 @@ const password = useSubmit(async () => {
   toast('Password changed.');
 });
 
-const appearance: Array<{ value: Theme; label: string }> = [{ value: 'system', label: 'Like my device' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }];
+const appearance: Array<{ value: Theme; label: string }> = [{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }, { value: 'system', label: 'System' }];
 
 const asking = ref(false);
 const confirmation = ref('');

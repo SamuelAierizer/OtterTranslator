@@ -5,7 +5,7 @@ import type { Job } from './types.js';
 
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
 /** Names of the files kept for a document. */
-const MANAGED = /^[a-f0-9-]{36}(?:-input)?(?:\.(?:docx|pptx|xlsx|paragraphs\.json|report\.json))?(?:\.tmp)?$/;
+const MANAGED = /^[a-f0-9-]{36}(?:-input)?(?:\.(?:docx|pptx|xlsx|paragraphs\.json|report\.json|preview-(?:source|result)\.pdf(?:\.json)?))?(?:\.tmp)?$/;
 
 async function deleteFile(filename: string): Promise<void> {
   try {
@@ -17,10 +17,12 @@ async function deleteFile(filename: string): Promise<void> {
 
 /** Every file kept for a document. */
 export const filesKept = (job: Pick<Job, 'id' | 'input_filename' | 'output_filename'>): string[] =>
-  [job.input_filename, job.output_filename, `${job.id}.paragraphs.json`, `${job.id}.report.json`].filter((name): name is string => Boolean(name));
+  [job.input_filename, job.output_filename, `${job.id}.paragraphs.json`, `${job.id}.report.json`, ...['source', 'result'].flatMap((side) => [`${job.id}.preview-${side}.pdf`, `${job.id}.preview-${side}.pdf.json`, `${job.id}.preview-${side}.pdf.tmp`, `${job.id}.preview-${side}.pdf.json.tmp`])].filter((name): name is string => Boolean(name));
 
 /** Removes a document's files and then its row. A filesystem failure keeps the row for a later retry. */
 export async function removeJob(directory: string, job: Job): Promise<void> {
+  // Make pending conversions ineligible to publish before removing artifacts.
+  await getDb().run('UPDATE jobs SET expires_at=MIN(expires_at,?) WHERE id=?', [new Date().toISOString(), job.id]);
   for (const filename of filesKept(job)) await deleteFile(path.join(directory, filename));
   await getDb().run('DELETE FROM jobs WHERE id=?', [job.id]);
 }

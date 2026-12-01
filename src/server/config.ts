@@ -52,7 +52,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     activeJobsPerUser: number(env.ACTIVE_JOBS, 2),
     queuedJobsTotal: number(env.QUEUED_JOBS, 50),
     concurrency: number(env.JOB_CONCURRENCY, 2),
-    preview: env.PREVIEW === 'true',
+    preview: env.PREVIEW !== 'false',
     trustProxy: env.TRUST_PROXY === 'true' ? true : env.TRUST_PROXY || false,
   };
 }

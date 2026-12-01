@@ -1,78 +1,11 @@
-# Contributing to DOCX Translation Pipeline
+# Contributing
 
-Thank you for your interest in contributing! This document provides guidelines for contributing to the project.
+Use Node 24, `npm ci`, and the setup in README.md. Keep credentials in `.env`; never log keys, commit runtime databases, or add private documents as fixtures. Automated tests must use mocks, dictionary translation or demo mode. Live provider checks require an explicit reason and a small character budget.
 
-## Development Setup
+Run `npm run check`, `npm run lint`, `npm test`, `npm run test:web`, `npm run build`, and `npm run test:browser` before release. Install Chromium with `npx playwright install chromium`, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Enable the optional pre-commit check with `npm run hooks:install`.
 
-1. **Clone the repository**
-   ```bash
-   git clone <repository-url>
-   cd <repository>
-   ```
+Engine and server tests are in `test/`; Vue tests sit beside their components. Browser tests are in `e2e/`. Regression tests should assert behavior or inspect the resulting Office XML, rather than merely checking a successful response. A browser download alone does not establish file fidelity.
 
-2. **Install dependencies** (Node 22.13+ and npm)
-   ```bash
-   npm ci
-   ```
+Follow the DevOtter tokens in `web/src/styles.css` and self-hosted fonts in `web/src/fonts.css`. Default to light; preserve explicit Dark and System choices. Use semantic theme tokens for components. The upstream brand reference is the sibling `devotter/DESIGN.md`.
 
-   Dependencies use exact versions. Commit the updated `package-lock.json` with any change.
-
-3. **Build the project**
-   ```bash
-   npm run build
-   ```
-
-4. **Run in development mode**
-   ```bash
-   npm run dev -- input.docx output.docx --from en --to es
-   ```
-
-## Code Style
-
-- Use TypeScript for all new code
-- Follow existing code formatting
-- Add type annotations for all functions and parameters
-- Use meaningful variable and function names
-- Add JSDoc comments for public APIs
-
-## Project Structure
-
-```
-src/
-├── cli.ts                # Main CLI interface
-├── docx-handler.ts       # DOCX zip management
-├── google-translator.ts  # Google Translate API
-├── ollama-translator.ts  # Ollama LLM client
-├── reconstructor.ts      # DOCX DOM reconstruction
-├── types.ts              # Core type definitions
-└── xml-parser.ts         # XML parsing & run merging
-```
-
-## Testing
-
-Before submitting a pull request:
-1. Ensure the project builds successfully: `npm run build`
-2. Test your changes with sample DOCX files
-3. Verify TypeScript compilation produces no errors
-
-## Submitting Changes
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/my-feature`
-3. Commit your changes with clear messages
-4. Push to your fork: `git push origin feature/my-feature`
-5. Open a pull request with a description of your changes
-
-## Areas for Contribution
-
-- Additional translation engines (DeepL, Azure, etc.)
-- Test suite and unit tests
-- Configuration file support
-- Batch file processing
-- Translation caching
-- Documentation improvements
-- Bug fixes and performance improvements
-
-## Questions?
-
-Feel free to open an issue for questions or discussion about potential contributions.
+`generated/` contains a recovered partial project, not a second application. Read `docs/adr/0001-merge-base.md` before recovery cleanup. Do not delete untracked files. Local commits use `[type] message` and no attribution trailers.

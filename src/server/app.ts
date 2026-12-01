@@ -23,10 +23,13 @@ import { usageOf } from './usage.js';
 import { currentMonth } from '../engine/quota.js';
 import { MS_MONTHLY_CHAR_LIMIT } from '../engine/backends/ms-translator.js';
 import { KnowledgeError, addTerm, createGlossary, exportTable, importTable, listGlossaries, removeGlossary, removeTerm, termsOf } from './knowledge.js';
+import { Previews, previewFile } from './preview.js';
+import { findLibreOffice, libreOfficeRenderer, type PreviewRenderer } from './preview-renderer.js';
 import type { Job, User } from './types.js';
 
 /** Server dependencies and worker/logging switches, primarily for isolated tests. */
 export interface ServerOptions {
+  previewRenderer?: PreviewRenderer;
   sendMagicLink?: (email: string, link: string) => Promise<void>;
   worker?: boolean;
   logger?: boolean;
@@ -41,6 +44,7 @@ export interface OtterServer {
   jobQueue: JobQueue;
   quotaStore: SqliteQuotaStore;
   workspace: Workspace;
+  previews: Previews;
   config: Config;
   close: () => Promise<void>;
 }
@@ -58,6 +62,7 @@ const publicJob = (job: Job) => ({
 /** A name for a download that every system accepts: the original name with the target language. */
 export function downloadName(job: Pick<Job, 'original_name' | 'to_lang' | 'format'>): string {
   const extension = formatById(job.format as FormatId).extension;
+  // eslint-disable-next-line no-control-regex -- Reject control characters in Office and download names.
   const base = job.original_name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 120) || 'document';
   return `${base}-${job.to_lang}${extension}`;
 }
@@ -69,6 +74,10 @@ export function downloadName(job: Pick<Job, 'original_name' | 'to_lang' | 'forma
  */
 export async function buildServer(options: ServerOptions = {}): Promise<OtterServer> {
   const config: Config = { ...loadConfig(), ...options.config };
+  const executable = config.preview && !options.previewRenderer ? await findLibreOffice() : null;
+  const renderer = config.preview ? options.previewRenderer ?? (executable ? libreOfficeRenderer(executable) : null) : null;
+  config.preview = Boolean(renderer);
+  const previews = new Previews(config, renderer);
   if (process.env.NODE_ENV === 'production' && !config.https) throw new Error('Production ORIGIN must use HTTPS');
   await fs.mkdir(config.outputDir, { recursive: true });
   await initDb();
@@ -349,9 +358,17 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   app.put<Paragraph & { Body: { segments?: Array<string | null>; everywhere?: boolean } }>('/api/jobs/:id/paragraphs/:position', async (req) =>
     workspace.correct(await own(req, await need(req)), Number(req.params.position), req.body?.segments as Array<string | null>, req.body?.everywhere === true));
   app.delete<Paragraph>('/api/jobs/:id/paragraphs/:position/edit', async (req) => workspace.undo(await own(req, await need(req)), Number(req.params.position)));
-  // Pages need a renderer; this server does not offer one, and the app shows the text instead.
-  app.get<ById>('/api/jobs/:id/preview', async (req) => { await own(req, await need(req)); return { available: false, source: 'none', result: 'none', updating: false, version: 0 }; });
-  app.post<ById>('/api/jobs/:id/preview', async (req) => { await own(req, await need(req)); return { available: false, source: 'none', result: 'none', updating: false, version: 0 }; });
+  app.get<ById>('/api/jobs/:id/preview', async (req) => previews.status(await own(req, await need(req))));
+  app.post<ById>('/api/jobs/:id/preview', async (req) => previews.status(await own(req, await need(req)), true));
+  app.get<{ Params: { id: string; side: string } }>('/api/jobs/:id/preview/:side', async (req, reply) => {
+    const job = await own(req, await need(req));
+    const side = req.params.side === 'source.pdf' ? 'source' : req.params.side === 'result.pdf' ? 'result' : null;
+    if (!side) throw new WorkspaceError(404, 'These pages do not exist.');
+    const status = await previews.status(job);
+    if (status[side] !== 'ready') throw new WorkspaceError(404, 'These pages are not ready.');
+    return reply.type('application/pdf').header('Cache-Control', 'private, no-store')
+      .send(createReadStream(previewFile(config.outputDir, job.id, side)));
+  });
 
   app.get<ById>('/api/download/:id', async (req, reply) => {
     const job = await own(req, await need(req));
@@ -410,9 +427,10 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     clearInterval(timer);
     await jobQueue.stop();
     await workspace.idle();
+    await previews.close();
     await maintenance;
     smtp?.close();
     await closeDb();
   });
-  return { app, jobQueue, quotaStore, workspace, config, close: (): Promise<void> => app.close() };
+  return { app, jobQueue, quotaStore, workspace, previews, config, close: (): Promise<void> => app.close() };
 }

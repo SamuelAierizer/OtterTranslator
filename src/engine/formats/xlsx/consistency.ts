@@ -21,6 +21,7 @@ export function validSheetName(wanted: string, taken: Set<string>): string {
     const short = name.slice(0, length + 1);
     return (short.lastIndexOf(' ') > length / 2 ? short.slice(0, short.lastIndexOf(' ')) : short.slice(0, length)).trimEnd();
   };
+  // eslint-disable-next-line no-control-regex -- Reject control characters in Office and download names.
   const clean = wanted.replace(/[[\]:*?/\\\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/^'+|'+$/g, '').trim();
   const base = cut(clean, LONGEST_NAME);
   if (!base) return '';

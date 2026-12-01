@@ -158,7 +158,7 @@ const days = computed(() => session.info.value?.limits.retentionDays ?? 7);
 
 <template>
   <Island v-if="loading || error" class="flex h-full flex-col p-5">
-    <template v-if="loading"><Skeleton class="h-7 w-64" /><Skeleton class="mt-3 h-4 w-40" /><Skeleton class="mt-6 flex-1 rounded-xl" /></template>
+    <template v-if="loading"><Skeleton class="h-7 w-64" /><Skeleton class="mt-3 h-4 w-40" /><Skeleton class="mt-6 flex-1 rounded-lg" /></template>
     <div v-else class="m-auto text-center">
       <p class="text-[15px] font-medium">{{ error }}</p>
       <Button as-child variant="outline" class="mt-4"><RouterLink to="/documents">Back to documents</RouterLink></Button>
@@ -210,6 +210,7 @@ const days = computed(() => session.info.value?.limits.retentionDays ?? 7);
       <div v-else-if="canRetry(job)" class="px-4 pb-3"><Notice kind="error">{{ job.error_message || 'The translation failed.' }}</Notice></div>
 
       <div class="flex min-h-0 flex-1 flex-col border-t">
+        <Notice v-if="!canPreview" class="m-3 mb-0">Page previews are unavailable on this server. You can compare the text here or download the document.</Notice>
         <Notice v-if="undrawable && view === 'text'" class="m-3 mb-0">The pages of this translation could not be drawn here. The document itself is complete; you can check it as text, or download it.</Notice>
         <TextView
           v-if="view === 'text'" :paragraphs="paragraphs" :checks="checks" :selected="selectedPosition" :reading="reading" :job-id="job.id" :languages="languages" :correctable="correctable" class="flex-1"

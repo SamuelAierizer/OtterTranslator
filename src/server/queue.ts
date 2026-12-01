@@ -12,7 +12,7 @@ import { filesOf, jobTerms, type Workspace } from './workspace.js';
 import type { Job, QuotaStore } from './types.js';
 
 const FAILURE_TEXT: Record<string, string> = {
-  quota_exhausted: 'The translation budget is used up. Try again when it renews, or use your own key.',
+  quota_exhausted: 'The translation budget is used up. Try again when it renews.',
 };
 
 /** Translates queued documents, a few at a time. The owning server must await stop before closing SQLite. */

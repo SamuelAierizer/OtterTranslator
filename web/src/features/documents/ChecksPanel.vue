@@ -60,7 +60,7 @@ watch(() => props.selected, async () => {
     </div>
     <ul v-if="shown.length" ref="list" class="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-1 overflow-y-auto px-2 pb-3">
       <li v-for="check in shown" :key="check.key" class="group relative">
-        <button type="button" :aria-pressed="check.key === selected" class="w-full rounded-xl px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:bg-accent" :class="check.checked && 'opacity-60'" @click="emit('select', check)">
+        <button type="button" :aria-pressed="check.key === selected" class="w-full rounded-lg px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent/60 focus-visible:ring-[3px] focus-visible:ring-ring/45 aria-pressed:bg-accent" :class="check.checked && 'opacity-60'" @click="emit('select', check)">
           <Badge :variant="check.checked ? 'neutral' : checkCode(check.code).tone">{{ checkCode(check.code).label }}</Badge>
           <span v-if="check.source" class="mt-1.5 line-clamp-2 block text-[13px] leading-snug break-words">{{ check.source }}</span>
           <span class="mt-1 block text-xs leading-snug break-words text-muted-foreground">{{ check.detail }}</span>
