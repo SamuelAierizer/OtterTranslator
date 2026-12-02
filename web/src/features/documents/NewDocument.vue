@@ -104,7 +104,7 @@ onScopeDispose(() => cancel.abort());
           <p class="mt-1 text-sm text-muted-foreground">{{ formats.map(({ program, extension }) => `${program} (${extension})`).join(', ') }}, up to {{ bytes(limits?.maxUploadBytes ?? 0) }}</p>
           <Button variant="outline" class="mt-4" @click="picker?.click()">Choose a file</Button>
         </template>
-          <p v-if="formats.some(format => format.experimental)" class="mt-1 text-sm text-muted-foreground">IDML translation is experimental. Review the result in InDesign; native layout checks and previews are unavailable.</p>
+          <p v-if="formats.some(format => format.experimental)" class="mt-1 text-sm text-muted-foreground">IDML translation is experimental. Export IDML from desktop InDesign, upload it, then download a translated copy. The original stays unchanged. Reopen the copy with your original linked assets and fonts, check layout, then save a new INDD or PDF locally. Translation can change wrapping and pagination. This server cannot verify overset text, missing glyphs, fonts, links, plug-ins or generated references, and cannot render InDesign previews.</p>
       </div>
 
       <div class="mt-6 grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]">

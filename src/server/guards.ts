@@ -16,6 +16,7 @@ export const supportedFormats = (experimentalIdml?: boolean): string => {
 export function validateUpload(buffer: Buffer, filename: string, experimentalIdml?: boolean): DocumentFormat {
   const named = formatOfName(filename);
   if (named?.experimental && !availableFormats(experimentalIdml).includes(named)) throw new Error('Experimental IDML translation is disabled on this server.');
+  if (filename.toLowerCase().endsWith('.indd')) throw new Error('Export an IDML copy from desktop InDesign first, then upload that IDML file. Native INDD conversion is unavailable.');
   if (!named) throw new Error(`Choose a file made with ${supportedFormats(experimentalIdml)}.`);
   if (buffer.length < 4 || !buffer.subarray(0, 4).equals(ZIP_MAGIC)) throw new Error(`This is not a ${named.name}. Open it in ${named.program}, save it again and upload that copy.`);
   const real = knownFormat(buffer);

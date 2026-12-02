@@ -70,6 +70,10 @@ export function downloadName(job: Pick<Job, 'original_name' | 'to_lang' | 'forma
   const extension = `.${job.format}`;
   // eslint-disable-next-line no-control-regex -- Reject control characters in Office and download names.
   const base = job.original_name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 120) || 'document';
+  if (job.format === 'idml') {
+    const language = job.to_lang.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'unknown';
+    return `${base}_translated_${language}${extension}`;
+  }
   return `${base}-${job.to_lang}${extension}`;
 }
 
@@ -440,8 +444,11 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     const job = await own(req, await need(req));
     const artifact = (await workspace.lifecycle.artifacts(job)).find(item => item.id === req.params.artifact);
     if (!artifact) throw new WorkspaceError(404, 'This artifact does not exist.');
+    const name = artifact.format === 'idml' && artifact.kind !== 'source' && artifact.kind !== 'working-source'
+      ? downloadName({ ...job, format: 'idml' }).replace(/\.idml$/, `_r${artifact.revision}.idml`)
+      : `${artifact.kind}-r${artifact.revision}.${artifact.format}`;
     return reply.type(artifact.mime).header('Cache-Control', 'private, no-store')
-      .header('Content-Disposition', `attachment; filename="${artifact.kind}-r${artifact.revision}.${artifact.format}"`)
+      .header('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`)
       .send(createReadStream(path.join(config.outputDir, artifact.path)));
   });
 

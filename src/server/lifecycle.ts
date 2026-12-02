@@ -48,7 +48,7 @@ export const identityAdapter = (sourceFormat: string): LifecycleAdapter => ({
     return { buffer, format: sourceFormat, mime: formatById(sourceFormat).mimeType, sourceVersion: null, converter: 'identity', converterVersion: '1' };
   },
   async export(buffer, format) { return [{ buffer, format, mime: formatById(format).mimeType }]; },
-  async preflight() { return { reviewRequired: false }; },
+  async preflight() { return { reviewRequired: sourceFormat === 'idml' }; },
 });
 export interface TranslationData { paragraphRevision?: number; paragraphs: Stored[]; report?: TranslationReport; remedies: string[]; demo: boolean }
 const alive = (job: Job | undefined): job is Job => Boolean(job && !job.deleting && Date.parse(job.expires_at) > Date.now());

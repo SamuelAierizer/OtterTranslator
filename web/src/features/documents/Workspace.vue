@@ -51,17 +51,19 @@ function toggleChecks(): void {
 }
 
 /** The renderer does not manage every document. The file itself is not affected. */
+const isIdml = computed(() => job.value?.format === 'idml');
 const undrawable = computed(() => job.value?.status === 'done' && preview.value.result === 'failed');
 /** What the person chose; until then what suits the state of the document. */
 const chosen = ref<View | null>(null);
 const view = computed<View>({
   get: () => {
+    if (isIdml.value) return 'text';
     const wanted = chosen.value ?? (canPreview && job.value?.status === 'done' && !undrawable.value ? 'both' : 'text');
     return wanted === 'both' && !medium.value ? 'result' : wanted;
   },
   set: (value) => { chosen.value = value; },
 });
-const views = computed(() => (canPreview ? [
+const views = computed(() => (canPreview && !isIdml.value ? [
   ...(medium.value ? [{ value: 'both' as const, label: 'Side by side' }] : []),
   { value: 'result' as const, label: 'Translation', disabled: job.value?.status !== 'done' },
   { value: 'source' as const, label: 'Original' },
@@ -198,7 +200,7 @@ const days = computed(() => session.info.value?.limits.retentionDays ?? 7);
             <Tip text="Translate again with your terms"><Button variant="ghost" size="icon-sm" aria-label="Translate again" @click="again = true"><RefreshCw /></Button></Tip>
             <Tip text="Finished with it? Delete it"><Button variant="ghost" size="icon-sm" aria-label="Delete" @click="asking = true"><Trash2 /></Button></Tip>
             <Button v-if="canRetry(job)" size="sm" @click="retry"><RotateCcw /> {{ job.stage === 'export_failed' ? 'Retry export' : 'Try again' }}</Button>
-            <Button v-if="job.status === 'done'" as="a" :href="`/api/download/${job.id}`" download size="sm" class="ml-1"><Download /> <span class="max-sm:sr-only">Download</span></Button>
+            <Button v-if="job.status === 'done'" as="a" :href="`/api/download/${job.id}`" download size="sm" class="ml-1"><Download /> <span class="max-sm:sr-only">{{ isIdml ? 'Download translated copy' : 'Download' }}</span></Button>
           </template>
         </div>
       </header>
@@ -210,8 +212,9 @@ const days = computed(() => session.info.value?.limits.retentionDays ?? 7);
       <div v-else-if="canRetry(job)" class="px-4 pb-3"><Notice kind="error">{{ job.error_message || 'The translation failed.' }}</Notice></div>
 
       <div class="flex min-h-0 flex-1 flex-col border-t">
-        <Notice v-if="!canPreview" class="m-3 mb-0">Page previews are unavailable on this server. You can compare the text here or download the document.</Notice>
-        <Notice v-if="undrawable && view === 'text'" class="m-3 mb-0">The pages of this translation could not be drawn here. The document itself is complete; you can check it as text, or download it.</Notice>
+        <Notice v-if="isIdml" class="m-3 mb-0">IDML draft — desktop layout review required. The original stays unchanged. Download the translated copy and reopen it in desktop InDesign with the original linked assets and fonts available. Check layout, then save a new INDD or PDF locally. Translation can change wrapping and pagination. This server cannot verify overset text, missing glyphs, fonts, links, plug-ins or generated references. Composition previews are unavailable; compare and correct the text here.</Notice>
+        <Notice v-if="!isIdml && !canPreview" class="m-3 mb-0">Page previews are unavailable on this server. You can compare the text here or download the document.</Notice>
+        <Notice v-if="!isIdml && undrawable && view === 'text'" class="m-3 mb-0">The pages of this translation could not be drawn here. The document itself is complete; you can check it as text, or download it.</Notice>
         <TextView
           v-if="view === 'text'" :paragraphs="paragraphs" :checks="checks" :selected="selectedPosition" :reading="reading" :job-id="job.id" :languages="languages" :correctable="correctable" class="flex-1"
           @select="selectPosition" @saved="onSaved" @next="goOn" @close="deselect" @term-added="onTermAdded"

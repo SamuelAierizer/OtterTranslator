@@ -8,12 +8,12 @@ This delivery decision supersedes the earlier requirement to finish native Miles
 
 1. Read `CONTRIBUTING.md`, inspect `git status --short`, and preserve existing changes. Milestones 1 and 2 and the account/provider changes are committed separately. Preserve any subsequent working-tree changes and establish ownership before staging or committing.
 2. Read the current format registry, IDML adapter/tests, queue, workspace correction flow, preview service, and retention code. Inspect implementation before treating an item below as complete.
-3. Implement **active Phase P1 below next**, using synthetic fixtures/offline providers. Do not wait for native Server access, implement native scripts, or begin the deferred native/book/DOC work.
+3. **P1 is implemented; see its evidence checkpoint below. Stop here for this delivery.** P2 requires separately authorized user-exported IDML and desktop operator access. Do not begin private-document processing or deferred native/book/DOC work.
 4. After each phase, update this file with implemented behavior, checks actually run, unresolved limitations, and the next step. Commit phase-owned changes separately. Keep IDML experimental/default-disabled until the explicit P3 rollout decision; native capabilities remain disabled independently.
 
 ## Active delivery plan — no Adobe runtime on our server
 
-### P1. Deliver a safe, usable translated-IDML-copy workflow — next implementation phase
+### P1. Deliver a safe, usable translated-IDML-copy workflow — implemented
 
 - Reuse the existing paragraph IDML engine and revisioned lifecycle. With `EXPERIMENTAL_IDML=true`, a user can upload IDML, translate supported text, review/edit/undo it, and download a separately named IDML copy. Default-disabled behavior remains unchanged. INDD uploads remain unavailable with actionable guidance to export IDML in desktop InDesign first; do not promise INDD conversion or server-rendered InDesign PDFs.
 - Preserve the uploaded source byte-for-byte until explicit deletion/expiry, including across translation, correction/undo, export retry and restart. Retain the immutable working source; rebuild every result from it plus accepted translations. Never overwrite source/artwork or follow external asset links to rewrite local files. Keep geometry, styles, object identities, unknown structures, embedded asset bytes and link references intact except supported text edits; report skipped text/unsafe reconstruction. Linked artwork still needs the user's original assets when reopening the copy. Deletion must still remove all job-owned copies and prevent late publication.
@@ -25,6 +25,24 @@ This delivery decision supersedes the earlier requirement to finish native Miles
 - Preserve provider authorization, quotas, charge-free post-checkpoint export retries, stale-write rejection, atomic complete-revision publication, restart recovery, owner access and deletion/expiry safety. Do not change the provider contract or silently retry interrupted pre-checkpoint translation.
 
 **Acceptance:** synthetic end-to-end IDML translation produces actual changed story XML in a separate downloadable archive; source SHA-256 stays identical; styles/objects/non-text entries survive. Correction and undo regenerate the right copy and reject stale edits. Export retry/restart does not call a provider again after checkpoint. Copy names are safe/distinct; CLI same-path/existing-file/symlink/hardlink attempts fail before provider calls. Browser tests cover opt-in/off behavior, workflow notices, text fallback, draft status and translated-copy download. Run every CONTRIBUTING check plus opt-in IDML browser regression. Synthetic evidence establishes functional behavior only; desktop fidelity remains unverified. Stop after P1, update this plan and commit; do not process private documents or spend live credits.
+
+### P1 implementation evidence — 2026-12-02
+
+Implemented the opt-in translated-copy workflow without constructing a native adapter or running Adobe software. IDML remains default-disabled; native session capabilities remain unavailable/unqualified.
+
+- Primary downloads use `<sanitized-stem>_translated_<target-language>.idml`; translated artifact downloads include `_r<revision>`. Actual MIME and owner checks remain intact. Office primary names remain unchanged.
+- IDML identity-adapter preflight requires external layout review. Draft downloads remain usable; checking every translation finding cannot clear `review_required`. Correction and undo retain this requirement.
+- The CLI exclusively reserves IDML output before database/provider initialization, writes through that handle, and removes only its owned incomplete output on failure. Same-path, existing-file, symlink, hardlink and dangling-link destinations are rejected without changing existing bytes. Office output behavior is unchanged.
+- Upload/workspace/help/docs explain exporting IDML, preserving originals, downloading/reopening copies with original linked assets/fonts, desktop layout checks and saving new INDD/PDF files locally. INDD uploads explain exporting IDML first. IDML uses the text workspace, with corrections/undo and no invented composition previews or blanket completion claim.
+- Synthetic lifecycle evidence proves actual changed story XML, stable source and immutable working-source SHA-256, preserved style/object identities, geometry, non-text bytes and external link references. It exercises checking findings, correction, undo, stale rejection, failed export and restart/retry without another translation call or usage change, revision downloads, owner isolation and deletion. Existing lifecycle/provider tests continue covering authorization, checkpoint recovery, atomic publication and deletion/account/expiry races.
+
+Validation: Node 24.18.0; `npm ci`, `npm run check`, `npm run lint`, `npm test` (248 passed, one optional renderer test skipped), `npm run test:web` (four passed), and `npm run build` passed. Final focused CLI/IDML lifecycle checks passed all four tests, including malformed-input cleanup and translated artifact revision names. `git diff --check` passed.
+
+Browser validation: `npm run test:browser` passed five tests with two expected skips (opt-in IDML translation and optional real Office renderer). `EXPERIMENTAL_IDML=true npm run test:browser -- e2e/idml.spec.ts` passed both tests. The opt-in case verifies workflow notices, text fallback, draft status, translated-copy naming and actual downloaded XML after translation, correction and undo; the default run verifies upload refusal. Tests used installed Chromium headless shell 1208 via `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`; localhost binding required sandbox escalation after an initial EPERM. The browser IDML translator is an injected deterministic offline provider; Office keeps its existing demo provider.
+
+Limitations: synthetic evidence establishes functional behavior only. Desktop InDesign reopening, repair-free opening, layout/fidelity, fonts/assets/plug-ins, overset/glyphs, generated references and historical version compatibility remain unverified. Linked assets are not fetched or rewritten. No private documents were accessed and no live translation credits were spent. The inherited pre-checkpoint interruption limitation remains: an explicit translation retry can spend credits; checkpointed export retries do not.
+
+Stopped after P1. P2 needs separately authorized user-exported IDML and legitimate desktop operator access with dependencies; no P2 or deferred milestone work began.
 
 ### P2. Validate the copy workflow with a user-supplied real IDML export
 

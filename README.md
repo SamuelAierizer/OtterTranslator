@@ -86,3 +86,11 @@ IDML submission is disabled by default. Set `EXPERIMENTAL_IDML=true` to enable i
 The adapter translates paragraph text across character styles and preserves inline objects and package assets. It includes story paragraphs regardless of visibility or locking, including threaded/parent-page/anchored-frame stories and nested table cells and notes. Story text beyond frame capacity is included; determining actual overset text requires InDesign. Unsupported text-bearing XML is preserved and reported with a location and bounded excerpt. Raster, outlined and externally linked artwork text is not translated. Source identity output remains byte-identical; translated archives use IDML packaging conventions.
 
 IDML has no composition preview or native preflight. Open results in InDesign to review wrapping, overflow, fonts, links and generated references. Synthetic tests do not establish native compatibility. Existing correction/undo rebuilds use immutable uploaded input; no native INDD support is enabled.
+
+### Translated IDML copies
+
+Export IDML from desktop InDesign, upload it, and choose **Download translated copy** after translation. The download is named `<stem>_translated_<language>.idml`; the uploaded original stays unchanged. Native INDD uploads/conversion and server-rendered InDesign previews are unavailable. The text workspace supports review, corrections and undo.
+
+Every IDML result is a downloadable draft requiring desktop layout review. Reopen the copy in your legitimate desktop InDesign installation with the original linked assets and fonts available. Check wrapping, pagination, overset text, missing glyphs, fonts, links, plug-ins and generated references, then save a new INDD or PDF locally. Checking translation findings does not certify layout. Synthetic tests establish functional behavior only; desktop fidelity remains unverified.
+
+For CLI IDML translation, supply a new output path ending in `.idml`. Existing files and links are rejected before translation providers are constructed. Office CLI output behavior is unchanged.

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'fs/promises';
+import { reserveIdmlOutput } from './idml-output.js';
 import { translateDocument } from './engine/index.js';
 import { availableFormats } from './engine/formats/index.js';
 import { validateUpload } from './server/guards.js';
@@ -14,7 +15,8 @@ Usage: npm start -- input.(docx|pptx|xlsx|idml) output.(same type) [--from en] [
 
 Microsoft Translator primary; Google Cloud fallback on quota/provider blocking.
 Configure MS_TRANSLATOR_KEY / MS_TRANSLATOR_REGION, optionally GOOGLE_CLOUD_API_KEY.
-IDML requires EXPERIMENTAL_IDML=true and remains experimental; inspect output in InDesign.
+IDML requires EXPERIMENTAL_IDML=true and a new output file (no existing files or links).
+Download/reopen the translated copy in desktop InDesign with original assets/fonts and check layout; save a new INDD/PDF locally.
 --backend identity is an offline formatting check; it does not translate.
 --review explicitly enables optional configured LLM providers.
 Usage is persisted in DB_PATH (default ./data/app.db), shared with the server.
@@ -43,13 +45,15 @@ Old --engine, --ollama, --model and --batch-size options are no longer supported
   const input = await readFile(inputName);
   const detected = validateUpload(input, inputName);
   process.env.DB_PATH ||= './data/app.db';
-  await initDb();
+  const reserved = detected.id === 'idml' ? await reserveIdmlOutput(outputName) : null;
   try {
+    await initDb();
     console.log(`Backend: ${backend}; ${from} → ${to}`);
     console.log(`${detected.name}${detected.experimental ? " (experimental)" : ""}`);
     const output = await translateDocument(input, { from,to,backend,verify:review,quota:new SqliteQuotaStore(), onStage:(stage: string, percent: number)=>console.log(`${percent}% ${stage}`),onTagMismatch:()=>console.warn('A paragraph retained its source text to preserve formatting.') });
-    await writeFile(files[1],output);
+    if (reserved) await reserved.write(output);
+    else await writeFile(files[1],output);
     console.log(`Saved ${files[1]}`);
-  } finally { await closeDb(); }
+  } finally { try { await closeDb(); } finally { await reserved?.close(); } }
 }
 main().catch(err=>{console.error(err.message);process.exitCode=1;});
