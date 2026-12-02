@@ -5,8 +5,8 @@ const config = { endpoint: 'https://worker.invalid', token: 'test-secret', engin
 const signal = () => new AbortController().signal;
 const data = Buffer.from('%PDF-1.7 synthetic');
 const a = { id: 'opaque', kind: 'preview-result', format: 'pdf', mime: 'application/pdf', size: data.length, sha256: digest(data) };
-const request: NativeRequest = { protocol: 1, operationId: 'operation', jobId: 'job', revision: 1, cancellationId: 'cancel', operation: 'compose', targetLanguage: 'ro', inputs: [a] };
-const result = { protocol: 1, operationId: 'operation', jobId: 'job', revision: 1, state: 'complete', engineVersion: 'fixture', engineBuild: 'fixture-1', durationMs: 1, sourceVersion: null, artifacts: [a], findings: [], mappings: [] };
+const request: NativeRequest = { protocol: 1, operationId: 'operation', jobId: 'job', revision: 1, cancellationId: 'cancel', operation: 'compose', targetLanguage: 'ro', expiresAt: '2026-12-09T00:00:00.000Z', inputs: [{ ...a, kind: 'input' }] };
+const result = { protocol: 1, operationId: 'operation', jobId: 'job', revision: 1, state: 'complete', engineVersion: 'fixture', engineBuild: 'fixture-1', durationMs: 1, pageCount: 1, sourceVersion: null, artifacts: [a], findings: [], mappings: [] };
 function client(value: unknown) { return new NativeClient(config, async () => Response.json(value)); }
 
 test('native protocol authenticates only to configured origin and verifies artifact bytes', async () => {
@@ -21,7 +21,7 @@ test('native protocol authenticates only to configured origin and verifies artif
   await assert.rejects(c.download(request, { ...a, sha256: '0'.repeat(64) }, signal()));
 });
 test('native protocol rejects scripts, paths, ownership mismatches, engine mismatches and invalid findings', async () => {
-  for (const change of [{ engineVersion: 'other' }, { engineBuild: 'other' }, { jobId: 'foreign' }, { revision: 2 }, { operationId: 'foreign' }, { script: 'arbitrary' }, { artifacts: [{ ...a, id: '../file' }] }, { artifacts: [{ ...a, id: undefined }] }, { artifacts: [{ ...a, size: -1 }] }, { findings: [{ code: 'missing-font', severity: 'warning', text: 'document text' }] }, { mappings: [{ page: '1' }] }]) {
+  for (const change of [{ engineVersion: 'other' }, { engineBuild: 'other' }, { jobId: 'foreign' }, { revision: 2 }, { pageCount: 301 }, { operationId: 'foreign' }, { script: 'arbitrary' }, { artifacts: [{ ...a, id: '../file' }] }, { artifacts: [{ ...a, id: undefined }] }, { artifacts: [{ ...a, size: -1 }] }, { artifacts: [{ ...a, format: undefined, mime: undefined }] }, { findings: [{ code: 'missing-font', severity: 'warning', text: 'document text' }] }, { mappings: [{ page: '1' }] }]) {
     await assert.rejects(client({ ...result, ...change }).submit(request, signal()));
   }
   await assert.rejects(client(result).submit({ ...request, script: 'bad' } as any, signal()));

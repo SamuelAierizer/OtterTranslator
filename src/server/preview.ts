@@ -24,7 +24,22 @@ export class Previews {
   private stopped = false;
   constructor(private config: Config, private render: PreviewRenderer | null) {}
 
+  async nativeArtifact(job: Job, side: Side) {
+    return getDb().get<{ path: string }>("SELECT path FROM artifacts WHERE job_id=? AND kind=? AND revision=? AND format='pdf' AND state='published'", [job.id, `preview-${side}`, side === 'source' ? 0 : job.published_revision]);
+  }
+  async file(job: Job, side: Side): Promise<string> {
+    const artifact = await this.nativeArtifact(job, side);
+    return artifact && job.converter === 'indesign-server' ? path.join(this.config.outputDir, artifact.path) : previewFile(this.config.outputDir, job.id, side);
+  }
   async status(job: Job, request = false) {
+    if (job.converter === 'indesign-server') {
+      const available = async (side: Side) => {
+        const artifact = await this.nativeArtifact(job, side);
+        if (!artifact) return 'none';
+        try { await fs.access(path.join(this.config.outputDir, artifact.path)); return 'ready'; } catch { return 'failed'; }
+      };
+      return { available: true, source: await available('source'), result: await available('result'), updating: Boolean(job.updating), version: job.published_revision };
+    }
     if (!this.render || !officeRendering[(job.working_format || job.format) as keyof typeof officeRendering]) return { available: false, source: 'none', result: 'none', updating: false, version: 0 };
     for (const [key, task] of this.tasks) {
       if (task.state !== 'rendering' && task.expires <= Date.now()) this.tasks.delete(key);

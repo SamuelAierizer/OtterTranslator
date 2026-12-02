@@ -7,12 +7,12 @@ export interface NativeFinding { code: string; severity: 'info' | 'warning' | 'e
 export interface NativeMapping { story: string; frame: string; page: string; paragraph?: string }
 export interface NativeRequest {
   protocol: 1; operationId: string; operation: NativeOperation; jobId: string; revision: number;
-  cancellationId: string; targetLanguage: string; inputs: NativeArtifact[];
+  cancellationId: string; targetLanguage: string; expiresAt: string; inputs: NativeArtifact[];
 }
 export interface NativeResult {
   protocol: 1; operationId: string; jobId: string; revision: number;
   state: 'queued' | 'running' | 'complete' | 'failed' | 'cancelled';
-  engineVersion: string; engineBuild: string; durationMs: number;
+  engineVersion: string; engineBuild: string; durationMs: number; pageCount: number;
   sourceVersion: string | null; artifacts: NativeArtifact[]; findings: NativeFinding[]; mappings: NativeMapping[];
 }
 export interface NativeConfig { endpoint: string; token: string; engineVersion: string; engineBuild: string; timeoutMs?: number; artifactBytes?: number }
@@ -30,17 +30,19 @@ function keys(value: Record<string, any>, allowed: string[]): void { if (Object.
 function bounded(value: unknown): value is string { return typeof value === 'string' && value.length > 0 && value.length <= 160 && !/[\x00-\x1f]/.test(value); } // eslint-disable-line no-control-regex
 export function artifact(value: unknown, limit: number): NativeArtifact {
   const a = object(value); keys(a, ['id', 'kind', 'format', 'mime', 'size', 'sha256']);
-  if (!isId(a.id) || !kinds.has(a.kind) || mimes[a.format] !== a.mime || !Number.isSafeInteger(a.size) || a.size < 0 || a.size > limit || !/^[a-f0-9]{64}$/.test(a.sha256)) invalid();
+  if (!isId(a.id) || !kinds.has(a.kind) || typeof a.format !== 'string' || !Object.hasOwn(mimes, a.format) || mimes[a.format] !== a.mime || !Number.isSafeInteger(a.size) || a.size < 0 || a.size > limit || !/^[a-f0-9]{64}$/.test(a.sha256)) invalid();
   return a as NativeArtifact;
 }
 export class NativeClient {
   readonly limit: number;
+  readonly serviceId: string;
   private endpoint: string;
   constructor(private config: NativeConfig, private fetcher: typeof fetch = fetch) {
     const url = new URL(config.endpoint);
     if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || url.pathname !== '/') throw new Error('Native endpoint must be an HTTPS origin');
     if (!config.token || !bounded(config.engineVersion) || !bounded(config.engineBuild)) throw new Error('Native credentials and exact engine version/build are required');
     this.endpoint = url.origin;
+    this.serviceId = digest(Buffer.from(url.origin));
     this.limit = config.artifactBytes ?? 100 * 1024 * 1024;
   }
   private async request(route: string, method: string, signal: AbortSignal, body?: string | Buffer, cap = 1024 * 1024): Promise<Buffer> {
@@ -73,15 +75,15 @@ export class NativeClient {
     return { engineVersion: value.engineVersion as string, engineBuild: value.engineBuild as string };
   }
   async upload(job: string, buffer: Buffer, format: string, signal: AbortSignal): Promise<NativeArtifact> {
-    if (!isId(job) || !mimes[format] || buffer.length > this.limit) throw new Error('Invalid native input');
+    if (!isId(job) || !Object.hasOwn(mimes, format) || buffer.length > this.limit) throw new Error('Invalid native input');
     const a = artifact(this.json(await this.request(`jobs/${job}/artifacts/${digest(buffer)}?format=${format}`, 'PUT', signal, buffer)), this.limit);
-    if (a.sha256 !== digest(buffer) || a.size !== buffer.length || a.format !== format) invalid();
+    if (a.sha256 !== digest(buffer) || a.size !== buffer.length || a.format !== format || a.kind !== 'input') invalid();
     return a;
   }
   private result(value: unknown, request: NativeRequest): NativeResult {
     const r = object(value);
-    keys(r, ['protocol', 'operationId', 'jobId', 'revision', 'state', 'engineVersion', 'engineBuild', 'durationMs', 'sourceVersion', 'artifacts', 'findings', 'mappings']);
-    if (r.protocol !== 1 || r.operationId !== request.operationId || r.jobId !== request.jobId || r.revision !== request.revision || r.engineVersion !== this.config.engineVersion || r.engineBuild !== this.config.engineBuild || !['queued','running','complete','failed','cancelled'].includes(r.state) || !Number.isSafeInteger(r.durationMs) || r.durationMs < 0 || !(r.sourceVersion === null || bounded(r.sourceVersion))) invalid();
+    keys(r, ['protocol', 'operationId', 'jobId', 'revision', 'state', 'engineVersion', 'engineBuild', 'durationMs', 'pageCount', 'sourceVersion', 'artifacts', 'findings', 'mappings']);
+    if (r.protocol !== 1 || r.operationId !== request.operationId || r.jobId !== request.jobId || r.revision !== request.revision || r.engineVersion !== this.config.engineVersion || r.engineBuild !== this.config.engineBuild || !['queued','running','complete','failed','cancelled'].includes(r.state) || !Number.isSafeInteger(r.durationMs) || r.durationMs < 0 || !Number.isSafeInteger(r.pageCount) || r.pageCount < 0 || r.pageCount > 300 || !(r.sourceVersion === null || bounded(r.sourceVersion))) invalid();
     if (!Array.isArray(r.artifacts) || r.artifacts.length > 12 || !Array.isArray(r.findings) || r.findings.length > 10000 || !Array.isArray(r.mappings) || r.mappings.length > 100000) invalid();
     r.artifacts.forEach((a: unknown) => artifact(a, this.limit));
     if (r.artifacts.reduce((sum: number, a: NativeArtifact) => sum + a.size, 0) > 1024 * 1024 * 1024) invalid();
@@ -91,9 +93,9 @@ export class NativeClient {
     return r as NativeResult;
   }
   async submit(request: NativeRequest, signal: AbortSignal): Promise<NativeResult> {
-    keys(object(request), ['protocol','operationId','operation','jobId','revision','cancellationId','targetLanguage','inputs']);
-    if (request.protocol !== 1 || !isId(request.operationId) || !isId(request.jobId) || !isId(request.cancellationId) || !['inspect','normalize','compose'].includes(request.operation) || !Number.isSafeInteger(request.revision) || request.revision < 0 || !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(request.targetLanguage) || request.inputs.length !== 1) throw new Error('Invalid native operation');
-    request.inputs.forEach(a => artifact(a, this.limit));
+    keys(object(request), ['protocol','operationId','operation','jobId','revision','cancellationId','targetLanguage','expiresAt','inputs']);
+    if (request.protocol !== 1 || !isId(request.operationId) || !isId(request.jobId) || !isId(request.cancellationId) || !['inspect','normalize','compose'].includes(request.operation) || !Number.isSafeInteger(request.revision) || request.revision < 0 || !/^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(request.targetLanguage) || (!Array.isArray(request.inputs) || request.inputs.length !== 1) || typeof request.expiresAt !== 'string' || !Number.isFinite(Date.parse(request.expiresAt))) throw new Error('Invalid native operation');
+    request.inputs.forEach(a => { artifact(a, this.limit); if (a.kind !== 'input') throw new Error('Invalid native input'); });
     return this.result(this.json(await this.request('operations', 'POST', signal, JSON.stringify(request))), request);
   }
   async status(request: NativeRequest, signal: AbortSignal): Promise<NativeResult> {

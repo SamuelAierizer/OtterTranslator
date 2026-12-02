@@ -27,7 +27,7 @@ import { MS_MONTHLY_CHAR_LIMIT } from '../engine/backends/ms-translator.js';
 import { KnowledgeError, addTerm, createGlossary, exportTable, importTable, listGlossaries, removeGlossary, removeTerm, termsOf } from './knowledge.js';
 import { formatCapabilities } from '../engine/formats/index.js';
 import { LifecycleError, type LifecycleAdapter } from './lifecycle.js';
-import { Previews, previewFile } from './preview.js';
+import { Previews } from './preview.js';
 import { findLibreOffice, libreOfficeRenderer, type PreviewRenderer } from './preview-renderer.js';
 import type { Job, User } from './types.js';
 
@@ -155,6 +155,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     return {
       user: user ? { email: user.email, createdAt: user.created_at, hasPassword: Boolean(user.password_hash), needsCurrentPassword: Boolean(user.password_hash), admin: isAdmin(user) } : null,
       registration: config.registration, signupCode: Boolean(config.signupCode), emailLinks, demo: config.demo, preview: config.preview,
+      nativeInDesign: { available: false, qualified: false, reason: 'Licensed native integration has not passed qualification.' },
       capabilities: formatCapabilities(config.experimentalIdml, config.preview),
       formats: availableFormats(config.experimentalIdml).map(({ id, extension, name, program, experimental }) => ({ id, extension, name, program, experimental })),
       limits: { maxUploadBytes: config.maxUploadBytes, uploadsPerDay: config.uploadsPerDay, activeJobs: config.activeJobsPerUser, retentionDays: config.retentionDays },
@@ -417,7 +418,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     const status = await previews.status(job);
     if (status[side] !== 'ready') throw new WorkspaceError(404, 'These pages are not ready.');
     return reply.type('application/pdf').header('Cache-Control', 'private, no-store')
-      .send(createReadStream(previewFile(config.outputDir, job.id, side)));
+      .send(createReadStream(await previews.file(job, side)));
   });
 
   app.get<ById>('/api/download/:id', async (req, reply) => {
@@ -487,11 +488,13 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
 
   const reportCleanupError = (error: unknown): void => app.log.error(error, 'File retention cleanup failed');
   await purgeExpiredOutputs(config.outputDir, reportCleanupError);
+  await workspace.lifecycle.maintenance();
   await deleteExpiredTokens();
   let maintenance = Promise.resolve();
   const timer = setInterval((): void => {
     maintenance = maintenance.then(async (): Promise<void> => {
       await purgeExpiredOutputs(config.outputDir, reportCleanupError);
+      await workspace.lifecycle.maintenance();
       await deleteExpiredTokens();
     }).catch((error: unknown): void => app.log.error(error));
   }, 60000);
@@ -503,6 +506,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     await workspace.idle();
     await previews.close();
     await maintenance;
+    await workspace.lifecycle.maintenance();
     smtp?.close();
     await closeDb();
   });

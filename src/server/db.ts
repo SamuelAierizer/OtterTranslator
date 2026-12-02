@@ -229,6 +229,13 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
       path TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL,
       UNIQUE(job_id,kind,revision)
     );
+    -- Remote cleanup intent must survive local job/account deletion.
+    CREATE TABLE IF NOT EXISTS native_operations (
+      id TEXT PRIMARY KEY, job_id TEXT NOT NULL, revision INTEGER NOT NULL, service_id TEXT NOT NULL,
+      fingerprint TEXT NOT NULL, request TEXT, state TEXT NOT NULL, cancel_requested INTEGER NOT NULL DEFAULT 0,
+      engine_version TEXT, engine_build TEXT, duration_ms INTEGER, finding_count INTEGER, failure_code TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_native_operations_job ON native_operations(job_id);
     CREATE INDEX IF NOT EXISTS idx_artifacts_job ON artifacts(job_id);
     CREATE TABLE IF NOT EXISTS operations (
       id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,

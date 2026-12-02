@@ -24,6 +24,7 @@ export const filesKept = (job: Pick<Job, 'id' | 'input_filename' | 'output_filen
 export async function removeJob(directory: string, job: Job): Promise<void> {
   return jobLock(job.id, async () => {
     cancelJob(job.id);
+    await getDb().run("UPDATE native_operations SET state='cleanup' WHERE job_id=?", [job.id]);
     // Make pending conversions ineligible to publish before removing artifacts.
     await getDb().run('UPDATE jobs SET deleting=1,expires_at=MIN(expires_at,?) WHERE id=?', [new Date().toISOString(), job.id]);
     const artifacts = await getDb().all<Artifact>('SELECT * FROM artifacts WHERE job_id=?', [job.id]);
