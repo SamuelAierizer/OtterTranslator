@@ -151,16 +151,14 @@ test('a correction is written into the file and can be taken back', async () => 
   } finally { await server.close(); }
 });
 
-test('without translator keys a document fails with an explanation and can be tried again', async () => {
+test('public users without a key or company access cannot submit translations', async () => {
   const server = await startServer({ config: { demo: false } });
   try {
     const cookie = await signUp(server);
-    // Without keys nothing can be translated for real: the document fails with an explanation, not silence.
-    const id = json(await upload(server, cookie, makeDocx())).id;
-    const job = await finished(server, cookie, id);
-    assert.ok(['failed', 'quota_exhausted', 'blocked'].includes(job.status));
-    assert.ok(job.error_message);
-    assert.equal((await server.app.inject({ method: 'POST', url: `/api/jobs/${id}/retry`, headers: { cookie } })).statusCode, 200);
+    const response = await upload(server, cookie, makeDocx());
+    assert.equal(response.statusCode, 403);
+    assert.match(json(response).error, /Add your own translation key/);
+    assert.deepEqual(json(await server.app.inject({ url: '/api/jobs', headers: { cookie } })), []);
   } finally { await server.close(); }
 });
 

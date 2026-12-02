@@ -18,6 +18,14 @@ Open http://localhost:3000 and create an account. Without provider keys the serv
 
 Registration defaults to open. Before exposing the server, choose `REGISTRATION=closed` or `REGISTRATION=allowlist` with `EMAIL_ALLOWLIST`, or set `SIGNUP_CODE`. SMTP is optional and enables email sign-in links. Password accounts work without SMTP.
 
+## Personal keys and company usage
+
+Set `DEMO=false` for public translation, `REGISTRATION=open`, and `ADMIN_EMAILS` to the trusted administrator email addresses. Secure those accounts before opening registration. Generate a 32-byte base64 secret for `CREDENTIAL_ENCRYPTION_KEY` (see `.env.example`); retain it across restarts and back it up separately. Losing it makes stored provider keys unreadable.
+
+Account → Translation keys lets users save or remove a Microsoft Translator or Google Cloud Translation key. Keys are encrypted with AES-256-GCM in SQLite and are never returned by the API. Each account stores one selected provider, region and free/paid plan. Personal keys always take priority and never fall back to company keys after failure. Free-plan counters are per user/provider; sharing the same provider key across accounts does not share these counters. Provider billing limits remain authoritative.
+
+Administrators see platform key settings and can grant or revoke company usage for registered users from Account. One saved platform provider takes priority over environment defaults; removing it restores the existing Microsoft/Google environment configuration. Environment key values are never displayed. Administrators always have company access. New accounts have none, including when environment keys exist. Access is checked before submission and again when a queued job starts. Active jobs finish after revocation. Demo mode is offline and bypasses key requirements. LLM review using platform credentials is limited to company-authorized accounts.
+
 ## Original and translated page previews
 
 Document pages offer **Side by side**, **Original**, **Translation** and **Text**. Finished documents default to side by side on wide screens; narrow screens show one document at a time. Zoom and linked scrolling are available. Corrections refresh the translated preview automatically; neither preview changes the original download.
@@ -65,7 +73,7 @@ Browser tests use an isolated demo server and spend no provider credits. An exis
 
 ## Current scope
 
-Personal API keys, cross-document remembered corrections/shared phrases, and Excel/TMX word-list import are unfinished. CSV word-list import/export is available. The `generated/` directory is recovery material, excluded from deployment. [PLAN.md](PLAN.md) tracks remaining release work.
+Cross-document remembered corrections/shared phrases, and Excel/TMX word-list import are unfinished. CSV word-list import/export is available. The `generated/` directory is recovery material, excluded from deployment. [PLAN.md](PLAN.md) tracks remaining release work.
 
 Realistic files still need to be opened and inspected in Word, PowerPoint and Excel. Automated synthetic round-trips do not establish Office compatibility for every document. A tiny Microsoft smoke check verifies credentials and basic translation, not document fidelity.
 

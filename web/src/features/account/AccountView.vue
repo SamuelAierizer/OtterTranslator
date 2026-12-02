@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ProviderKeys from './ProviderKeys.vue';
 import { Monitor, Moon, Sun } from '@lucide/vue';
 import { computed, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -43,6 +44,7 @@ const removal = useSubmit(async () => {
 <template>
   <PageFrame title="Account" :description="user?.email">
     <div class="grid max-w-2xl gap-4">
+      <ProviderKeys />
       <Island class="grid gap-3 p-5">
         <h2 class="text-sm font-semibold">Colours</h2>
         <Segmented v-model="theme" label="Colours" :options="appearance" />

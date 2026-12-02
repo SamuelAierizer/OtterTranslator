@@ -4,7 +4,7 @@ Updated: 2026-12-02. This file supersedes the earlier maintenance plan and is th
 
 ## Start here
 
-1. Read `CONTRIBUTING.md`, inspect `git status --short`, and preserve existing changes. Milestones 1 and 2 are committed separately from the account/provider changes, which remain uncommitted; preserve them and establish ownership before staging or committing.
+1. Read `CONTRIBUTING.md`, inspect `git status --short`, and preserve existing changes. Milestones 1 and 2 and the account/provider changes are committed separately. Preserve any subsequent working-tree changes and establish ownership before staging or committing.
 2. Read the current format registry, IDML adapter/tests, queue, workspace correction flow, preview service, and retention code. Inspect implementation before treating an item below as complete.
 3. Milestones 1 and 2 have implementation checkpoints below. The next milestone is **Milestone 3**, requiring licensed native InDesign prerequisites. Do not treat the shared lifecycle or offline adapters as native qualification.
 4. After each milestone, update this file with implemented behavior, checks actually run, unresolved limitations, and the next step. Keep features experimental until their acceptance gates pass.
@@ -198,5 +198,5 @@ When a prerequisite is unavailable, record the exact missing dependency and affe
 
 - Shared phrases and cross-document remembered corrections are not wired into the server.
 - Excel/TMX word-list import remains separate; CSV exists.
-- Personal-provider-key changes are present in the working tree; verify their own status separately rather than marking them complete or discarding them as part of this effort.
+- Personal-provider-key and administrator company-access changes were committed separately after Milestone 2. Offline tests cover encrypted storage, account isolation, administrator authorization, revocation and per-user quota accounting. Deployment still requires trusted ADMIN_EMAILS and a stable CREDENTIAL_ENCRYPTION_KEY; these checks do not qualify live providers.
 - Recovery-directory cleanup remains deferred. `generated/` is recovery material; consult `docs/adr/0001-merge-base.md` before cleanup.

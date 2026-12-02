@@ -1,6 +1,8 @@
 import { translateDocument } from '../engine/index.js';
 import { QuotaExhaustedError, TranslationBlockedError } from '../engine/errors.js';
 import type { TranslationReport } from '../engine/types.js';
+import { accountBackend, companyAccess } from './credentials.js';
+import type { User } from './types.js';
 import { watchJob } from './lifecycle.js';
 import { getDb } from './db.js';
 import type { Config } from './config.js';
@@ -94,14 +96,17 @@ export class JobQueue {
       }
       const buffer = await this.workspace.lifecycle.import(job, controller.signal);
       job = await this.workspace.lifecycle.current(job.id);
+      const user = await db.get<User>('SELECT * FROM users WHERE id=?', [job.user_id]);
+      if (!user) throw new Error('Account not found.');
+      const backendImpl = await accountBackend(this.config, user, this.quotaStore);
       const output = await this.translate(buffer, {
         signal: controller.signal,
         from: job.from_lang,
         to: job.to_lang,
-        backend: this.config.demo ? 'identity' : 'composite',
+        backendImpl,
         quota: this.quotaStore,
         terms: await jobTerms(job),
-        verify: process.env.ENABLE_LLM_REVIEW === 'true',
+        verify: !this.config.demo && await companyAccess(user) && process.env.ENABLE_LLM_REVIEW === 'true',
         onParagraphs: (paragraphs) => { log.publish(paragraphs); log.reading = false; },
         onReport: (made) => { report = made; },
         onStage: (stage: string, progress: number): void => {
@@ -131,7 +136,7 @@ export class JobQueue {
       const status = failure instanceof QuotaExhaustedError ? 'quota_exhausted' : failure instanceof TranslationBlockedError ? 'blocked' : 'failed';
       const message = progressError ? progressError.message
         : controller.signal.aborted ? 'Translation interrupted or timed out. Submit again to retry.'
-          : FAILURE_TEXT[status] ?? (failure instanceof Error ? failure.message : 'Translation failed');
+          : FAILURE_TEXT[status] ?? 'Translation failed. Check your provider key and usage allowance in Account.';
       await db.run("UPDATE jobs SET status=?, stage=CASE WHEN checkpoint IS NOT NULL THEN 'export_failed' ELSE ? END, error_message=?, completed_at=? WHERE id=? AND deleting=0", [status, status, job.checkpoint ? 'Export failed. Retry export without another translation charge.' : message, new Date().toISOString(), job.id]);
     } finally {
       unwatch();

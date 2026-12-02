@@ -107,6 +107,14 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
 
+    CREATE TABLE IF NOT EXISTS provider_credentials (
+      scope TEXT PRIMARY KEY, provider TEXT NOT NULL, secret TEXT NOT NULL, region TEXT, plan TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS company_access (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE
+    );
+    CREATE TRIGGER IF NOT EXISTS delete_user_credentials AFTER DELETE ON users
+    BEGIN DELETE FROM provider_credentials WHERE scope=OLD.id; END;
     CREATE TABLE IF NOT EXISTS sessions (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL,

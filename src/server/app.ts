@@ -1,3 +1,5 @@
+import { isAdmin, credentialInfo, saveCredential, companyAccess, requireTranslationAccess } from './credentials.js';
+import { PROVIDERS } from '../engine/backends/providers.js';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import multipart from '@fastify/multipart';
 import cookie from '@fastify/cookie';
@@ -151,7 +153,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   app.get('/api/session', async (req) => {
     const user = await userFor(req);
     return {
-      user: user ? { email: user.email, createdAt: user.created_at, hasPassword: Boolean(user.password_hash), needsCurrentPassword: Boolean(user.password_hash) } : null,
+      user: user ? { email: user.email, createdAt: user.created_at, hasPassword: Boolean(user.password_hash), needsCurrentPassword: Boolean(user.password_hash), admin: isAdmin(user) } : null,
       registration: config.registration, signupCode: Boolean(config.signupCode), emailLinks, demo: config.demo, preview: config.preview,
       capabilities: formatCapabilities(config.experimentalIdml, config.preview),
       formats: availableFormats(config.experimentalIdml).map(({ id, extension, name, program, experimental }) => ({ id, extension, name, program, experimental })),
@@ -226,9 +228,48 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     return { status: 'ok' };
   });
 
+  app.get('/api/credentials', async (req) => {
+    const user = await need(req);
+    return { personal: await credentialInfo(user.id), companyAccess: await companyAccess(user), providers: PROVIDERS.map(({ id, name, region, plans }) => ({ id, name, region, plans })) };
+  });
+  app.put<{ Body: { provider?: unknown; key?: unknown; region?: unknown; plan?: unknown } }>('/api/credentials', async (req) => {
+    await saveCredential((await need(req)).id, req.body ?? {});
+    return { status: 'ok' };
+  });
+  app.delete('/api/credentials', async (req) => {
+    await getDb().run('DELETE FROM provider_credentials WHERE scope=?', [(await need(req)).id]);
+    return { status: 'ok' };
+  });
+  const admin = async (req: FastifyRequest) => {
+    if (!isAdmin(await need(req))) throw new AuthError(403, 'Administrator access required.');
+  };
+  app.get('/api/admin/providers', async (req) => {
+    await admin(req);
+    return { credential: await credentialInfo('platform'), environmentProviders: PROVIDERS.filter(p => process.env[p.setting]?.trim()).map(p => p.name), users: await getDb().all('SELECT id,email,EXISTS(SELECT 1 FROM company_access WHERE user_id=users.id) AS allowed FROM users ORDER BY email') };
+  });
+  app.put<{ Body: { provider?: unknown; key?: unknown; region?: unknown; plan?: unknown } }>('/api/admin/providers', async (req) => {
+    await admin(req);
+    await saveCredential('platform', req.body ?? {});
+    return { status: 'ok' };
+  });
+  app.delete('/api/admin/providers', async (req) => {
+    await admin(req);
+    await getDb().run("DELETE FROM provider_credentials WHERE scope='platform'");
+    return { status: 'ok' };
+  });
+  app.put<{ Params: { id: string }; Body: { allowed?: unknown } }>('/api/admin/users/:id/company-access', async (req) => {
+    await admin(req);
+    if (typeof req.body?.allowed !== 'boolean') throw new AuthError(400, 'Specify whether company usage is allowed.');
+    if (!await getDb().get('SELECT 1 FROM users WHERE id=?', [req.params.id])) throw new AuthError(404, 'Account not found.');
+    if (req.body.allowed) await getDb().run('INSERT OR IGNORE INTO company_access(user_id) VALUES(?)', [req.params.id]);
+    else await getDb().run('DELETE FROM company_access WHERE user_id=?', [req.params.id]);
+    return { status: 'ok' };
+  });
+
   // --- Documents
   app.post('/api/upload', async (req, reply) => {
     const user = await need(req);
+    await requireTranslationAccess(config, user);
     const id = randomUUID();
     const temporary = path.join(config.outputDir, `${id}-input.upload.tmp`);
     let input: string | undefined;
@@ -299,6 +340,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     const user = await need(req);
     const job = await own(req, user);
     if (job.stage === 'export_failed' && job.status === 'done') { workspace.rebuild(job.id); return { status: 'done' }; }
+    if (!job.checkpoint) await requireTranslationAccess(config, user);
     if (!job.checkpoint && !availableFormats(config.experimentalIdml).some(format => format.id === job.format)) throw new WorkspaceError(400, 'Experimental IDML translation is disabled on this server.');
     if (!['failed', 'blocked', 'quota_exhausted'].includes(job.status)) throw new WorkspaceError(409, 'Only a document that failed can be tried again.');
     await getDb().run("UPDATE jobs SET status='queued', stage='queued', progress=0, error_message=NULL, completed_at=NULL WHERE id=?", [job.id]);
@@ -307,6 +349,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   });
   app.post<ById & { Body: { glossaries?: unknown } }>('/api/jobs/:id/again', async (req, reply) => {
     const user = await need(req);
+    await requireTranslationAccess(config, user);
     const job = await own(req, user);
     if (!availableFormats(config.experimentalIdml).some(format => format.id === job.format)) throw new WorkspaceError(400, 'Experimental IDML translation is disabled on this server.');
     const mine = new Set((await listGlossaries(user.id)).map((glossary) => glossary.id));
@@ -401,8 +444,18 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
       .send(createReadStream(path.join(config.outputDir, artifact.path)));
   });
 
-  app.get('/api/usage', async (req) => usageOf(config, (await need(req)).id,
-    config.demo ? null : { limit: MS_MONTHLY_CHAR_LIMIT, used: () => quotaStore.getUsage('microsoft-translator', currentMonth()) }));
+  app.get('/api/usage', async (req) => {
+    const user = await need(req);
+    const personal = await credentialInfo(user.id);
+    const platform = await credentialInfo('platform');
+    const provider = platform && PROVIDERS.find(p => p.id === platform.provider);
+    const limit = provider?.plans.find(p => p.id === platform?.plan)?.characters;
+    const shared = !config.demo && !personal && await companyAccess(user);
+    return usageOf(config, user.id, shared && limit !== null ? {
+      limit: limit ?? MS_MONTHLY_CHAR_LIMIT,
+      used: () => quotaStore.getUsage(platform?.provider ?? 'microsoft-translator', currentMonth()),
+    } : null);
+  });
 
   // --- Word lists
   app.get('/api/glossaries', async (req) => listGlossaries((await need(req)).id));
