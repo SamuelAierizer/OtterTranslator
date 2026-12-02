@@ -16,9 +16,6 @@ export const XLSX: FormatInfo = {
   mainContentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml',
   program: 'Excel',
   name: 'Excel workbook',
-  pdfFilter: 'calc_pdf_Export',
-  // Bookmarks tell where each sheet begins. Nobody reads more pages than this in a preview.
-  pdfOptions: { ExportBookmarks: true, PageRange: '1-300' },
 };
 
 export interface SheetInfo {

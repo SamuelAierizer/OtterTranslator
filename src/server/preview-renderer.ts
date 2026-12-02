@@ -5,9 +5,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { preparePreview } from '../engine/formats/preview.js';
+import { officeRendering } from '../engine/formats/office.js';
 import { detectFormat } from '../engine/formats/index.js';
 
-export type PreviewRenderer = (input: string, extension: string, signal: AbortSignal) => Promise<Buffer>;
+export type PreviewRenderer = (input: string, extension: string, signal: AbortSignal, workDirectory?: string) => Promise<Buffer>;
 const MAX_PDF_BYTES = 32 * 1024 * 1024;
 
 export async function findLibreOffice(explicit = process.env.LIBREOFFICE_PATH): Promise<string | null> {
@@ -22,9 +23,9 @@ export async function findLibreOffice(explicit = process.env.LIBREOFFICE_PATH): 
 }
 
 export function libreOfficeRenderer(executable: string, timeoutMs = 60_000): PreviewRenderer {
-  return async (input, extension, signal) => {
+  return async (input, extension, signal, workDirectory) => {
     signal.throwIfAborted();
-    const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'otter-preview-'));
+    const directory = await fs.mkdtemp(path.join(workDirectory ?? os.tmpdir(), 'otter-preview-'));
     try {
       const profile = path.join(directory, 'profile');
       await fs.mkdir(path.join(profile, 'user'), { recursive: true });
@@ -34,9 +35,11 @@ export function libreOfficeRenderer(executable: string, timeoutMs = 60_000): Pre
       const original = await fs.readFile(input);
       const format = detectFormat(original);
       await fs.writeFile(document, preparePreview(original));
-      const settings = { PageRange: '1-300', ExportBookmarks: true, ExportBookmarksToPDFDestination: true, ...format.pdfOptions };
+      const adapter = officeRendering[format.id];
+      if (!adapter) throw new Error('Renderer unavailable');
+      const settings = { PageRange: '1-300', ExportBookmarks: true, ExportBookmarksToPDFDestination: true, ...adapter.options };
       const options = Object.fromEntries(Object.entries(settings).map(([key, value]) => [key, { type: typeof value, value: String(value) }]));
-      const filter = `${format.pdfFilter}:${JSON.stringify(options)}`;
+      const filter = `${adapter.filter}:${JSON.stringify(options)}`;
       await new Promise<void>((resolve, reject) => {
         const child = spawn(executable, [
           `-env:UserInstallation=${pathToFileURL(profile).href}`, '--headless', '--nologo', '--nodefault', '--norestore',

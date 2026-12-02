@@ -1,5 +1,6 @@
 import { promises as fs } from 'fs';
 import path from 'path';
+import { jobLock, cancelJob, artifactDirectory, type Artifact } from './lifecycle.js';
 import { getDb } from './db.js';
 import type { Job } from './types.js';
 
@@ -21,10 +22,16 @@ export const filesKept = (job: Pick<Job, 'id' | 'input_filename' | 'output_filen
 
 /** Removes a document's files and then its row. A filesystem failure keeps the row for a later retry. */
 export async function removeJob(directory: string, job: Job): Promise<void> {
-  // Make pending conversions ineligible to publish before removing artifacts.
-  await getDb().run('UPDATE jobs SET expires_at=MIN(expires_at,?) WHERE id=?', [new Date().toISOString(), job.id]);
-  for (const filename of filesKept(job)) await deleteFile(path.join(directory, filename));
-  await getDb().run('DELETE FROM jobs WHERE id=?', [job.id]);
+  return jobLock(job.id, async () => {
+    cancelJob(job.id);
+    // Make pending conversions ineligible to publish before removing artifacts.
+    await getDb().run('UPDATE jobs SET deleting=1,expires_at=MIN(expires_at,?) WHERE id=?', [new Date().toISOString(), job.id]);
+    const artifacts = await getDb().all<Artifact>('SELECT * FROM artifacts WHERE job_id=?', [job.id]);
+    for (const artifact of artifacts) await deleteFile(path.join(directory, artifact.path));
+    await fs.rm(path.join(directory, artifactDirectory(job.id)), { recursive: true, force: true });
+    for (const filename of filesKept(job)) await deleteFile(path.join(directory, filename));
+    await getDb().run('DELETE FROM jobs WHERE id=?', [job.id]);
+  });
 }
 
 /**
@@ -35,7 +42,7 @@ export async function removeJob(directory: string, job: Job): Promise<void> {
  */
 export async function purgeExpiredOutputs(directory: string, reportError: (error: unknown) => void = console.error): Promise<number> {
   const db = getDb();
-  const expired = await db.all<Job>(`SELECT * FROM jobs WHERE status!='running' AND expires_at<=?`, [new Date().toISOString()]);
+  const expired = await db.all<Job>(`SELECT * FROM jobs WHERE expires_at<=?`, [new Date().toISOString()]);
   let removed = 0;
   for (const job of expired) {
     try {
@@ -47,7 +54,28 @@ export async function purgeExpiredOutputs(directory: string, reportError: (error
   }
 
   const kept = new Set((await db.all<Job>('SELECT * FROM jobs')).flatMap(filesKept));
+  for (const artifact of await db.all<Artifact>('SELECT * FROM artifacts')) kept.add(artifact.path);
+  const owned = new Set((await db.all<Job>('SELECT * FROM jobs')).map(job => artifactDirectory(job.id)));
   for (const file of await fs.readdir(directory)) {
+    if (/^[a-f0-9-]{36}\.artifacts$/.test(file)) {
+      if (!owned.has(file)) {
+        // A queue worker can create a job directory after the inventory above.
+        const owner = await db.get('SELECT id FROM jobs WHERE id=?', [file.slice(0, -'.artifacts'.length)]);
+        if (!owner) await fs.rm(path.join(directory, file), { recursive: true, force: true });
+      }
+      else {
+        const active = new Set((await db.all<{ directory: string }>('SELECT directory FROM operations WHERE state=?', ['active'])).map(item => item.directory));
+        const checkpoints = (await db.all<Job>('SELECT * FROM jobs')).map(job => job.checkpoint).filter(Boolean);
+        for (const child of await fs.readdir(path.join(directory, file))) {
+          const relative = path.join(file, child);
+          const used = [...kept, ...checkpoints].some(name => name === relative || name?.startsWith(relative + path.sep));
+          if (used || active.has(relative)) continue;
+          const filename = path.join(directory, relative);
+          if ((await fs.stat(filename)).mtimeMs <= Date.now() - ORPHAN_AGE_MS) await fs.rm(filename, { recursive: true, force: true });
+        }
+      }
+      continue;
+    }
     if (kept.has(file) || !MANAGED.test(file)) continue;
     try {
       const filename = path.join(directory, file);

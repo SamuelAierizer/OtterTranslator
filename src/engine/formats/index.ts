@@ -36,3 +36,14 @@ export const openDocument = (buffer: Buffer, format: FormatId = detectFormat(buf
 
 /** Submission capabilities; detection and existing document access stay independent. */
 export const availableFormats = (experimentalIdml = process.env.EXPERIMENTAL_IDML === 'true'): readonly DocumentFormat[] => FORMATS.filter((format) => !format.experimental || experimentalIdml);
+
+/** Runtime health is distinct from experimental qualification. */
+export function formatCapabilities(experimentalIdml: boolean, rendererAvailable: boolean) {
+  const available = new Set(availableFormats(experimentalIdml).map(format => format.id));
+  return FORMATS.map(format => ({
+    id: format.id, import: true, translation: true, export: [format.id],
+    render: format.id !== 'idml' && rendererAvailable,
+    experimental: Boolean(format.experimental), available: available.has(format.id),
+    reason: available.has(format.id) ? null : 'Experimental IDML is disabled on this server.',
+  }));
+}

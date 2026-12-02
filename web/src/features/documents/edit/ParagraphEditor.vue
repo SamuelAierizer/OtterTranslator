@@ -17,6 +17,7 @@ import RichEditor from './RichEditor.vue';
 import RichText from './RichText.vue';
 
 interface Opened extends Paragraph {
+  revision: number;
   corrected: boolean;
   same: number;
   terms: Array<{ source: string; target: string; note: string }>;
@@ -85,8 +86,8 @@ async function act(request: () => Promise<SaveAnswer>): Promise<boolean> {
   } finally { saving.value = false; }
 }
 const canSave = computed(() => dirty.value && !incomplete.value && !saving.value);
-const save = (): Promise<boolean> => act(() => api<SaveAnswer>(path.value, { method: 'PUT', body: { segments: texts.value, remember: false, everywhere: everywhere.value } }));
-const undo = (): Promise<boolean> => act(() => api<SaveAnswer>(`${path.value}/edit`, { method: 'DELETE' }));
+const save = (): Promise<boolean> => act(() => api<SaveAnswer>(path.value, { method: 'PUT', body: { revision: opened.value?.revision, segments: texts.value, remember: false, everywhere: everywhere.value } }));
+const undo = (): Promise<boolean> => act(() => api<SaveAnswer>(`${path.value}/edit`, { method: 'DELETE', body: { revision: opened.value?.revision } }));
 async function saveAndGoOn(): Promise<void> {
   if (saving.value || incomplete.value) return;
   if (!dirty.value || await save()) emit('next');

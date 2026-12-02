@@ -1,14 +1,11 @@
-import { promises as fs } from 'fs';
-import path from 'path';
-import { randomUUID } from 'crypto';
 import { translateDocument } from '../engine/index.js';
 import { QuotaExhaustedError, TranslationBlockedError } from '../engine/errors.js';
-import { formatById, type FormatId } from '../engine/formats/index.js';
 import type { TranslationReport } from '../engine/types.js';
+import { watchJob } from './lifecycle.js';
 import { getDb } from './db.js';
 import type { Config } from './config.js';
 import { ParagraphLog } from './paragraphs.js';
-import { filesOf, jobTerms, type Workspace } from './workspace.js';
+import { jobTerms, type Workspace } from './workspace.js';
 import type { Job, QuotaStore } from './types.js';
 
 const FAILURE_TEXT: Record<string, string> = {
@@ -22,17 +19,21 @@ export class JobQueue {
   private controllers = new Set<AbortController>();
   private wake = new Set<() => void>();
 
-  constructor(private config: Config, private quotaStore: QuotaStore, private workspace: Workspace) {}
+  constructor(private config: Config, private quotaStore: QuotaStore, private workspace: Workspace, private translate = translateDocument) {}
 
   /** Recover interrupted work, then start the workers. */
   async start(): Promise<void> {
     if (this.running) return;
     await getDb().run(
-      `UPDATE jobs SET status='failed', stage='interrupted',
-       error_message='The server restarted during translation. Please translate it again.',
+      `UPDATE jobs SET status=CASE WHEN checkpoint IS NOT NULL THEN 'queued' ELSE 'failed' END,
+       stage=CASE WHEN checkpoint IS NOT NULL THEN 'export' ELSE 'interrupted' END,
+       error_message=CASE WHEN checkpoint IS NOT NULL THEN NULL ELSE 'The server restarted during translation. Please translate it again.' END,
        completed_at=? WHERE status='running'`,
       [new Date().toISOString()],
     );
+    await this.workspace.lifecycle.reconcile();
+    // Accepted corrections are durable even if shutdown happened before rebuild/export.
+    for (const job of await getDb().all<Job>("SELECT * FROM jobs WHERE status='done' AND updating=1 AND deleting=0")) this.workspace.rebuild(job.id);
     this.running = true;
     this.loops = Array.from({ length: this.config.concurrency }, () => this.processQueue());
   }
@@ -53,8 +54,8 @@ export class JobQueue {
       try {
         // Claiming is one statement, so that workers never take the same document.
         const job = await getDb().get<Job>(
-          `UPDATE jobs SET status='running', stage='validating' WHERE id=(
-             SELECT id FROM jobs WHERE status='queued' AND expires_at>? ORDER BY created_at, rowid LIMIT 1) AND status='queued' RETURNING *`,
+          `UPDATE jobs SET status='running', stage='validate', revision=CASE WHEN checkpoint IS NULL THEN revision+1 ELSE revision END WHERE id=(
+             SELECT id FROM jobs WHERE status='queued' AND deleting=0 AND expires_at>? ORDER BY created_at, rowid LIMIT 1) AND status='queued' RETURNING *`,
           [new Date().toISOString()],
         );
         if (job && this.running) {
@@ -75,21 +76,25 @@ export class JobQueue {
 
   private async processJob(job: Job): Promise<void> {
     const db = getDb();
-    const files = filesOf(this.config, job);
-    const format = formatById(job.format as FormatId);
     let updates = Promise.resolve();
     let progressError: Error | undefined;
     let retained = 0;
     let report: TranslationReport | undefined;
     const log = new ParagraphLog();
-    this.workspace.track(job.id, log);
+    if (!job.checkpoint) this.workspace.track(job.id, log);
     const controller = new AbortController();
     this.controllers.add(controller);
+    const unwatch = watchJob(job.id, controller);
     const timeout = setTimeout((): void => controller.abort(), 60 * 60 * 1000);
 
     try {
-      const buffer = await fs.readFile(files.input);
-      const output = await translateDocument(buffer, {
+      if (job.checkpoint) {
+        await this.workspace.lifecycle.publish(job, controller.signal);
+        return;
+      }
+      const buffer = await this.workspace.lifecycle.import(job, controller.signal);
+      job = await this.workspace.lifecycle.current(job.id);
+      const output = await this.translate(buffer, {
         signal: controller.signal,
         from: job.from_lang,
         to: job.to_lang,
@@ -103,7 +108,7 @@ export class JobQueue {
           updates = updates.then(async (): Promise<void> => {
             if (progressError) return;
             try {
-              await db.run('UPDATE jobs SET stage=?, progress=? WHERE id=?', [stage, progress, job.id]);
+              await db.run('UPDATE jobs SET stage=?, progress=? WHERE id=? AND deleting=0 AND expires_at>?', [({ validating: 'validate', translating: 'translate', reconstructing: 'rebuild', writing: 'rebuild' } as Record<string, string>)[stage] ?? stage, progress, job.id, new Date().toISOString()]);
             } catch (error) {
               progressError = error instanceof Error ? error : new Error('Failed to save job progress');
               controller.abort();
@@ -116,22 +121,10 @@ export class JobQueue {
       if (progressError) throw progressError;
       if (controller.signal.aborted) throw new Error('Translation interrupted or timed out. Submit again to retry.');
 
-      const filename = `${job.id}${format.extension}`;
-      const outputPath = path.join(this.config.outputDir, filename);
-      await fs.writeFile(`${outputPath}.tmp`, output);
-      await fs.rename(`${outputPath}.tmp`, outputPath);
       log.reading = false;
-      await log.save(files.paragraphs);
-      const done: Job = { ...job, output_filename: filename };
-      if (report) {
-        await this.workspace.keepReport(done, report);
-        await db.run('INSERT INTO usage (id,user_id,at,from_lang,to_lang,format,characters_sent,characters_saved,paragraphs) VALUES (?,?,?,?,?,?,?,?,?)',
-          [randomUUID(), job.user_id, new Date().toISOString(), job.from_lang, job.to_lang, job.format, report.charactersSent, report.charactersReused, report.paragraphs]);
-      }
-      await db.run(
-        `UPDATE jobs SET status='done', stage='done', progress=100, retained_blocks=?, output_filename=?, completed_at=? WHERE id=?`,
-        [retained, filename, new Date().toISOString(), job.id],
-      );
+      job = await this.workspace.lifecycle.checkpoint(job, output, { paragraphs: log.all(), paragraphRevision: log.rev, report, remedies: [], demo: this.config.demo });
+      await this.workspace.lifecycle.publish(job, controller.signal);
+      await db.run('UPDATE jobs SET retained_blocks=? WHERE id=?', [retained, job.id]);
     } catch (error) {
       await updates;
       const failure = progressError || error;
@@ -139,8 +132,9 @@ export class JobQueue {
       const message = progressError ? progressError.message
         : controller.signal.aborted ? 'Translation interrupted or timed out. Submit again to retry.'
           : FAILURE_TEXT[status] ?? (failure instanceof Error ? failure.message : 'Translation failed');
-      await db.run('UPDATE jobs SET status=?, stage=?, error_message=?, completed_at=? WHERE id=?', [status, status, message, new Date().toISOString(), job.id]);
+      await db.run("UPDATE jobs SET status=?, stage=CASE WHEN checkpoint IS NOT NULL THEN 'export_failed' ELSE ? END, error_message=?, completed_at=? WHERE id=? AND deleting=0", [status, status, job.checkpoint ? 'Export failed. Retry export without another translation charge.' : message, new Date().toISOString(), job.id]);
     } finally {
+      unwatch();
       clearTimeout(timeout);
       this.controllers.delete(controller);
       this.workspace.release(job.id);

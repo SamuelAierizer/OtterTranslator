@@ -22,7 +22,7 @@ Document retention defaults to seven days, configurable with `RETENTION_DAYS`. A
 
 ## Operational checks
 
-Monitor disk space, process memory, failed jobs, provider quota and cleanup errors. Confirm that HTTP routes cannot retrieve another account's files. Running jobs interrupted by restart need an explicit retry; do not automatically repeat real translations when investigating an outage.
+Monitor disk space, process memory, failed jobs, provider quota and cleanup errors. Confirm that HTTP routes cannot retrieve another account's files. Restart automatically resumes export from durable translation checkpoints and accepted corrections. Interrupted translation without a complete checkpoint requires an explicit retry and may consume translation credits again. Export retries do not call translation providers. Run one application replica; job locks and the conversion queue are process-local.
 
 `npm run check:provider` sends only eleven characters by default. It is a manual diagnostic, never a health check. CI and the Docker health check do not call providers.
 
@@ -34,8 +34,14 @@ The Docker daemon was unavailable during the current local maintenance pass. A s
 
 `PREVIEW` defaults to enabled when a LibreOffice executable is found. Set `PREVIEW=false` to disable it, or `LIBREOFFICE_PATH` to override executable discovery. Restart the server after installing the renderer or changing these settings. No provider API is called to generate a preview.
 
-Conversions use temporary copies, isolated disposable Office profiles, prepared Office packages with foreign content removed, no inherited provider credentials, a single conversion queue, a 60-second timeout and 32 MiB PDF cap. Exports show the first 300 pages. Temporary conversion files are removed when the process completes, fails or is cancelled during graceful shutdown. A host crash can leave OS temporary files; normal host temporary-directory cleanup should cover them. The renderer runs as the app's unprivileged user, not in a separate OS sandbox.
+Conversions use temporary copies, isolated disposable Office profiles, prepared Office packages with foreign content removed, no inherited provider credentials, a single conversion queue, a 60-second timeout and 32 MiB PDF cap. Exports show the first 300 pages. Temporary conversion files are removed when the process completes, fails or is cancelled during graceful shutdown. Server preview worker directories live under the owning job’s artifact directory, are registered as operations, and are removed after conversion, deletion or startup recovery. Direct standalone renderer calls without a job context use OS temporary directories. The renderer runs as the app's unprivileged user, not in a separate OS sandbox.
 
 PDFs and cache stamps live alongside each document and are removed on deletion/account removal/expiry. Correcting a translation invalidates only its translated preview. Rendering failures never invalidate the translated Office download. Fonts and pagination may differ from Microsoft Office; use Office for final fidelity checks. Excel uses printable sheet layout.
 
 The export switches follow the [LibreOffice PDF export documentation](https://help.libreoffice.org/latest/en-US/text/shared/guide/pdf_params.html).
+
+## Revisioned artifacts and backups
+
+Keep the entire output directory, including each `<job-id>.artifacts/` directory, with the database. It holds immutable working sources, translation checkpoints, revisioned exports, reports, paragraph snapshots and PDFs. Prior successful revisions remain until job deletion or expiry. Do not copy only the legacy top-level downloads.
+
+For a consistent backup, stop the application gracefully, copy the closed SQLite database and complete artifact directory together, then restart. Restore both into a private destination, configure `DB_PATH` and `OUTPUT_DIR`, and start one replica. Paths in artifact rows are relative to `OUTPUT_DIR`. Startup migrates old jobs in place, reconciles metadata, cleans abandoned operations and recovers checkpointed work. Verify owner downloads and a correction after restoration. Backup retention is managed separately from application deletion.

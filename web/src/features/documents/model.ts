@@ -4,6 +4,7 @@ import type { FileFormat } from '@/lib/session';
 export interface Job {
   id: string;
   /** Whose key pays: a service's id for the own one, null for the shared budget. */
+  revision?: number;
   budget?: string | null;
   status: 'queued' | 'running' | 'done' | 'failed' | 'blocked' | 'quota_exhausted';
   stage: string;
@@ -68,9 +69,9 @@ export interface Issue {
 export type Tone = 'neutral' | 'primary' | 'check' | 'kept' | 'destructive';
 
 export const isActive = (job: Pick<Job, 'status'>): boolean => job.status === 'queued' || job.status === 'running';
-export const canRetry = (job: Pick<Job, 'status'>): boolean => ['failed', 'blocked', 'quota_exhausted'].includes(job.status);
+export const canRetry = (job: Pick<Job, 'status' | 'stage'>): boolean => job.stage === 'export_failed' || ['failed', 'blocked', 'quota_exhausted'].includes(job.status);
 
-const STAGES: Record<string, string> = { queued: 'Starting', validating: 'Reading', translating: 'Translating', reviewing: 'Reviewing', reconstructing: 'Rebuilding', writing: 'Saving' };
+const STAGES: Record<string, string> = { validate: 'Reading', inspect: 'Inspecting', normalize: 'Preparing', translate: 'Translating', rebuild: 'Rebuilding', export: 'Exporting', preflight: 'Checking', queued: 'Starting', validating: 'Reading', translating: 'Translating', reviewing: 'Reviewing', reconstructing: 'Rebuilding', writing: 'Saving' };
 
 export function describeStatus(job: Job): { text: string; tone: Tone } {
   if (job.status === 'queued') return { text: 'Waiting', tone: 'neutral' };

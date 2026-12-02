@@ -15,6 +15,8 @@ export interface Database {
   all<T>(sql: string, params?: any[]): Promise<T[]>;
   exec(sql: string): Promise<void>;
   close(): Promise<void>;
+  /** Execute a guarded batch on the SQLite writer without yielding. */
+  atomic(statements: Array<{ sql: string; params?: any[] }>, guard?: { sql: string; params?: any[] }): boolean;
 }
 
 let db: DatabaseSync | null = null;
@@ -77,6 +79,15 @@ function wrapDb(database: DatabaseSync): Database {
       database.prepare(sql).all(...params.map(toSql)).map(row => ({ ...(row as object) }) as T),
     exec: async (sql: string): Promise<void> => {
       database.exec(sql);
+    },
+    atomic: (statements, guard): boolean => {
+      database.exec('BEGIN IMMEDIATE');
+      try {
+        if (guard && !database.prepare(guard.sql).get(...(guard.params ?? []).map(toSql))) { database.exec('ROLLBACK'); return false; }
+        for (const { sql, params = [] } of statements) database.prepare(sql).run(...params.map(toSql));
+        database.exec('COMMIT');
+        return true;
+      } catch (error) { database.exec('ROLLBACK'); throw error; }
     },
     close: async (): Promise<void> => {
       database.close();
@@ -192,6 +203,10 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
   const wrapped = wrapDb(database);
   const columns = await wrapped.all<{name: string}>('PRAGMA table_info(jobs)');
   const added: Record<string, string> = {
+    source_format: 'TEXT', source_version: 'TEXT', working_format: 'TEXT', converter: 'TEXT', converter_version: 'TEXT',
+    source_revision: 'TEXT', revision: 'INTEGER NOT NULL DEFAULT 0', published_revision: 'INTEGER NOT NULL DEFAULT 0',
+    preflight_required: 'INTEGER NOT NULL DEFAULT 0', review_state: "TEXT NOT NULL DEFAULT 'pending'", deleting: 'INTEGER NOT NULL DEFAULT 0',
+    translation_revision: 'INTEGER NOT NULL DEFAULT 0', checkpoint: 'TEXT', translation_data: 'TEXT',
     stage: "TEXT DEFAULT 'queued'", progress: 'INTEGER DEFAULT 0', retained_blocks: 'INTEGER DEFAULT 0', original_name: "TEXT DEFAULT 'document.docx'",
     format: "TEXT DEFAULT 'docx'", size: 'INTEGER DEFAULT 0', expires_at: 'TEXT', issues: 'INTEGER DEFAULT 0',
     corrections: 'INTEGER DEFAULT 0', updating: 'INTEGER DEFAULT 0', checked: "TEXT DEFAULT '[]'", remedies: "TEXT DEFAULT '[]'", glossaries: 'TEXT',
@@ -199,6 +214,27 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
   for (const [name, definition] of Object.entries(added)) {
     if (!columns.some(c => c.name === name)) await wrapped.run(`ALTER TABLE jobs ADD COLUMN ${name} ${definition}`);
   }
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS artifacts (
+      id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+      kind TEXT NOT NULL, format TEXT NOT NULL, mime TEXT NOT NULL, revision INTEGER NOT NULL,
+      path TEXT NOT NULL, size INTEGER NOT NULL DEFAULT 0, state TEXT NOT NULL,
+      UNIQUE(job_id,kind,revision)
+    );
+    CREATE INDEX IF NOT EXISTS idx_artifacts_job ON artifacts(job_id);
+    CREATE TABLE IF NOT EXISTS operations (
+      id TEXT PRIMARY KEY, job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+      revision INTEGER NOT NULL, directory TEXT NOT NULL, state TEXT NOT NULL
+    );
+  `);
+  await wrapped.run('UPDATE jobs SET source_format=COALESCE(source_format,format), working_format=COALESCE(working_format,format)');
+  await wrapped.run("UPDATE jobs SET review_state=CASE WHEN issues>0 THEN 'review_required' ELSE 'ready' END WHERE status='done' AND translation_data IS NULL AND revision=0");
+  // Register historical files in place. Size/hash are reconciled from disk at server startup.
+  await wrapped.run(`INSERT OR IGNORE INTO artifacts (id,job_id,kind,format,mime,revision,path,state)
+    SELECT id||':source',id,'source',format,'application/octet-stream',0,input_filename,'published' FROM jobs`);
+  await wrapped.run(`INSERT OR IGNORE INTO artifacts (id,job_id,kind,format,mime,revision,path,state)
+    SELECT id||':legacy-output',id,'primary',format,'application/octet-stream',published_revision,output_filename,'published'
+    FROM jobs WHERE output_filename IS NOT NULL AND published_revision=0`);
   const userColumns = await wrapped.all<{name: string}>('PRAGMA table_info(users)');
   for (const [name, definition] of Object.entries({ password_hash: 'TEXT', disabled: 'INTEGER DEFAULT 0' })) {
     if (!userColumns.some(c => c.name === name)) await wrapped.run(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);

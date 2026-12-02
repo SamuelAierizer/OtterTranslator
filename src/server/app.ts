@@ -23,6 +23,8 @@ import { usageOf } from './usage.js';
 import { currentMonth } from '../engine/quota.js';
 import { MS_MONTHLY_CHAR_LIMIT } from '../engine/backends/ms-translator.js';
 import { KnowledgeError, addTerm, createGlossary, exportTable, importTable, listGlossaries, removeGlossary, removeTerm, termsOf } from './knowledge.js';
+import { formatCapabilities } from '../engine/formats/index.js';
+import { LifecycleError, type LifecycleAdapter } from './lifecycle.js';
 import { Previews, previewFile } from './preview.js';
 import { findLibreOffice, libreOfficeRenderer, type PreviewRenderer } from './preview-renderer.js';
 import type { Job, User } from './types.js';
@@ -30,6 +32,8 @@ import type { Job, User } from './types.js';
 /** Server dependencies and worker/logging switches, primarily for isolated tests. */
 export interface ServerOptions {
   previewRenderer?: PreviewRenderer;
+  translate?: typeof import('../engine/index.js').translateDocument;
+  lifecycleAdapters?: Record<string, LifecycleAdapter>;
   sendMagicLink?: (email: string, link: string) => Promise<void>;
   worker?: boolean;
   logger?: boolean;
@@ -56,12 +60,12 @@ const publicJob = (job: Job) => ({
   id: job.id, budget: null, status: job.status, stage: job.stage, progress: job.progress, retained_blocks: job.retained_blocks,
   issues: job.issues, original_name: job.original_name, format: job.format, from_lang: job.from_lang, to_lang: job.to_lang,
   error_message: job.error_message, created_at: job.created_at, expires_at: job.expires_at, size: job.size,
-  corrections: job.corrections, updating: Boolean(job.updating), completed_at: job.completed_at,
+  revision: job.revision, published_revision: job.published_revision, review_state: job.review_state, source_format: job.source_format, working_format: job.working_format, source_version: job.source_version, converter: job.converter, converter_version: job.converter_version, source_revision: job.source_revision, translation_revision: job.translation_revision, corrections: job.corrections, updating: Boolean(job.updating), completed_at: job.completed_at,
 });
 
 /** A name for a download that every system accepts: the original name with the target language. */
 export function downloadName(job: Pick<Job, 'original_name' | 'to_lang' | 'format'>): string {
-  const extension = formatById(job.format as FormatId).extension;
+  const extension = `.${job.format}`;
   // eslint-disable-next-line no-control-regex -- Reject control characters in Office and download names.
   const base = job.original_name.replace(/\.[^.]+$/, '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').trim().slice(0, 120) || 'document';
   return `${base}-${job.to_lang}${extension}`;
@@ -88,8 +92,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     logController: new LogController({ disableRequestLogging: true }),
   });
   const quotaStore = new SqliteQuotaStore();
-  const workspace = new Workspace(config);
-  const jobQueue = new JobQueue(config, quotaStore, workspace);
+  const workspace = new Workspace(config, options.lifecycleAdapters);
+  const jobQueue = new JobQueue(config, quotaStore, workspace, options.translate);
   const smtp = config.emailLinks ? nodemailer.createTransport({
     host: process.env.SMTP_HOST,
     port: Number(process.env.SMTP_PORT || 587),
@@ -120,7 +124,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     }
   });
   app.setErrorHandler((error: Error & { statusCode?: number; code?: string }, _req, reply) => {
-    if (error instanceof AuthError || error instanceof WorkspaceError || error instanceof KnowledgeError) return reply.code(error.status).send({ error: error.message });
+    if (error instanceof AuthError || error instanceof WorkspaceError || error instanceof LifecycleError || error instanceof KnowledgeError) return reply.code(error.status).send({ error: error.message });
     if (error.code === 'FST_REQ_FILE_TOO_LARGE') return reply.code(413).send({ error: `This file is larger than ${Math.round(config.maxUploadBytes / 1024 / 1024)} MB, which is the most this server accepts.` });
     if (error.statusCode && error.statusCode < 500) return reply.code(error.statusCode).send({ error: error.statusCode === 429 ? 'Too many requests. Try again later.' : 'The request could not be understood.' });
     app.log.error(error);
@@ -138,7 +142,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   };
   const own = async (req: FastifyRequest<{ Params: { id: string } }>, user: User): Promise<Job> => {
     const job = await getDb().get<Job>('SELECT * FROM jobs WHERE id=? AND user_id=? AND expires_at>?', [req.params.id, user.id, new Date().toISOString()]);
-    if (!job) throw new WorkspaceError(404, 'This document was not found. It may have been deleted, or its time here has ended.');
+    if (!job || job.deleting) throw new WorkspaceError(404, 'This document was not found. It may have been deleted, or its time here has ended.');
     return job;
   };
 
@@ -149,6 +153,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     return {
       user: user ? { email: user.email, createdAt: user.created_at, hasPassword: Boolean(user.password_hash), needsCurrentPassword: Boolean(user.password_hash) } : null,
       registration: config.registration, signupCode: Boolean(config.signupCode), emailLinks, demo: config.demo, preview: config.preview,
+      capabilities: formatCapabilities(config.experimentalIdml, config.preview),
       formats: availableFormats(config.experimentalIdml).map(({ id, extension, name, program, experimental }) => ({ id, extension, name, program, experimental })),
       limits: { maxUploadBytes: config.maxUploadBytes, uploadsPerDay: config.uploadsPerDay, activeJobs: config.activeJobsPerUser, retentionDays: config.retentionDays },
     };
@@ -214,7 +219,6 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     const user = await need(req);
     if (user.password_hash) await signIn(config, { email: user.email, password: req.body?.password });
     for (const job of await getDb().all<Job>('SELECT * FROM jobs WHERE user_id=?', [user.id])) {
-      if (job.status === 'running') throw new WorkspaceError(409, 'A document is being translated. Wait until it is done, then delete the account.');
       await removeJob(config.outputDir, job);
     }
     await getDb().run('DELETE FROM users WHERE id=?', [user.id]);
@@ -267,6 +271,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
         await fs.unlink(input);
         return reply.code(429).send({ error: `Limit reached: ${config.activeJobsPerUser} documents at a time, ${config.uploadsPerDay} uploads a day, or the server's queue is full. Try later, or delete a finished document to free a place.` });
       }
+      await getDb().run('UPDATE jobs SET source_format=?,working_format=? WHERE id=?', [format.id, format.id, id]);
+      await getDb().run("INSERT INTO artifacts (id,job_id,kind,format,mime,revision,path,size,state) VALUES (?,?,?,?,?,0,?,?,'published')", [randomUUID(), id, 'source', format.id, format.mimeType, filename, buffer.length]);
       jobQueue.notify();
       return reply.code(202).send({ id, status: 'queued' });
     } catch (error) {
@@ -286,13 +292,14 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   app.get<ById>('/api/jobs/:id', async (req) => publicJob(await own(req, await need(req))));
   app.delete<ById>('/api/jobs/:id', async (req) => {
     const job = await own(req, await need(req));
-    if (job.status === 'running') throw new WorkspaceError(409, 'The document is being translated. Wait until it is done.');
     await removeJob(config.outputDir, job);
     return { status: 'ok' };
   });
   app.post<ById>('/api/jobs/:id/retry', async (req) => {
-    const job = await own(req, await need(req));
-    if (!availableFormats(config.experimentalIdml).some(format => format.id === job.format)) throw new WorkspaceError(400, 'Experimental IDML translation is disabled on this server.');
+    const user = await need(req);
+    const job = await own(req, user);
+    if (job.stage === 'export_failed' && job.status === 'done') { workspace.rebuild(job.id); return { status: 'done' }; }
+    if (!job.checkpoint && !availableFormats(config.experimentalIdml).some(format => format.id === job.format)) throw new WorkspaceError(400, 'Experimental IDML translation is disabled on this server.');
     if (!['failed', 'blocked', 'quota_exhausted'].includes(job.status)) throw new WorkspaceError(409, 'Only a document that failed can be tried again.');
     await getDb().run("UPDATE jobs SET status='queued', stage='queued', progress=0, error_message=NULL, completed_at=NULL WHERE id=?", [job.id]);
     jobQueue.notify();
@@ -325,23 +332,21 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   app.post<ById>('/api/jobs/:id/recheck', async (req) => {
     const job = await own(req, await need(req));
     if (job.status !== 'done') throw new WorkspaceError(409, 'The document is not ready.');
-    await getDb().run('UPDATE jobs SET updating=1 WHERE id=?', [job.id]);
-    workspace.rebuild(job.id);
+    await workspace.setRemedies(job, [], false);
     return { status: 'ok' };
   });
   app.post<ById & { Body: { targets?: unknown; apply?: unknown } }>('/api/jobs/:id/remedies', async (req) => {
     const job = await own(req, await need(req));
     const { targets, apply } = req.body ?? {};
     if (job.status !== 'done' || !Array.isArray(targets) || !targets.every((item) => typeof item === 'string') || typeof apply !== 'boolean') throw new WorkspaceError(400, 'The request does not fit this document.');
-    await getDb().run('UPDATE jobs SET updating=1 WHERE id=?', [job.id]);
-    await workspace.setRemedies(job, targets as string[], apply);
+    await workspace.setRemedies(job, targets as string[], apply, (req.body as { revision?: unknown }).revision);
     return { status: 'ok' };
   });
   app.post<ById & { Body: { key?: unknown; checked?: unknown } }>('/api/jobs/:id/checks', async (req) => {
     const job = await own(req, await need(req));
     const { key, checked } = req.body ?? {};
     if (typeof key !== 'string' || typeof checked !== 'boolean') throw new WorkspaceError(400, 'The request does not fit this document.');
-    await workspace.setChecked(job, key, checked);
+    await workspace.setChecked(job, key, checked, (req.body as { revision?: unknown }).revision);
     return { status: 'ok' };
   });
   app.get<ById>('/api/jobs/:id/report', async (req) => {
@@ -358,8 +363,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   type Paragraph = ById & { Params: { id: string; position: string } };
   app.get<Paragraph>('/api/jobs/:id/paragraphs/:position', async (req) => workspace.opened(await own(req, await need(req)), Number(req.params.position)));
   app.put<Paragraph & { Body: { segments?: Array<string | null>; everywhere?: boolean } }>('/api/jobs/:id/paragraphs/:position', async (req) =>
-    workspace.correct(await own(req, await need(req)), Number(req.params.position), req.body?.segments as Array<string | null>, req.body?.everywhere === true));
-  app.delete<Paragraph>('/api/jobs/:id/paragraphs/:position/edit', async (req) => workspace.undo(await own(req, await need(req)), Number(req.params.position)));
+    workspace.correct(await own(req, await need(req)), Number(req.params.position), req.body?.segments as Array<string | null>, req.body?.everywhere === true, (req.body as { revision?: unknown })?.revision));
+  app.delete<Paragraph & { Body: { revision?: unknown } }>('/api/jobs/:id/paragraphs/:position/edit', async (req) => workspace.undo(await own(req, await need(req)), Number(req.params.position), req.body?.revision));
   app.get<ById>('/api/jobs/:id/preview', async (req) => previews.status(await own(req, await need(req))));
   app.post<ById>('/api/jobs/:id/preview', async (req) => previews.status(await own(req, await need(req)), true));
   app.get<{ Params: { id: string; side: string } }>('/api/jobs/:id/preview/:side', async (req, reply) => {
@@ -374,12 +379,26 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
 
   app.get<ById>('/api/download/:id', async (req, reply) => {
     const job = await own(req, await need(req));
-    const file = job.status === 'done' ? filesOf(config, job).output : null;
+    const artifact = await getDb().get<import('./lifecycle.js').Artifact>("SELECT * FROM artifacts WHERE job_id=? AND kind='primary' AND revision=?", [job.id, job.published_revision]);
+    const file = artifact ? path.join(config.outputDir, artifact.path) : job.status === 'done' ? filesOf(config, job).output : null;
     if (!file || !existsSync(file)) throw new WorkspaceError(404, 'The file is not available.');
-    const name = downloadName(job);
-    return reply.type(formatById(job.format as FormatId).mimeType)
+    const name = downloadName({ ...job, format: artifact?.format ?? job.format });
+    return reply.type(artifact?.mime ?? formatById(job.format as FormatId).mimeType)
       .header('Content-Disposition', `attachment; filename="${name.replace(/[^\x20-\x7e]/g, '_')}"; filename*=UTF-8''${encodeURIComponent(name)}`)
       .send(createReadStream(file));
+  });
+
+  app.get<ById>('/api/jobs/:id/artifacts', async req => {
+    const job = await own(req, await need(req));
+    return (await workspace.lifecycle.artifacts(job)).map(({ path: _path, job_id: _job, ...artifact }) => ({ ...artifact, download: `/api/jobs/${job.id}/artifacts/${artifact.id}` }));
+  });
+  app.get<{ Params: { id: string; artifact: string } }>('/api/jobs/:id/artifacts/:artifact', async (req, reply) => {
+    const job = await own(req, await need(req));
+    const artifact = (await workspace.lifecycle.artifacts(job)).find(item => item.id === req.params.artifact);
+    if (!artifact) throw new WorkspaceError(404, 'This artifact does not exist.');
+    return reply.type(artifact.mime).header('Cache-Control', 'private, no-store')
+      .header('Content-Disposition', `attachment; filename="${artifact.kind}-r${artifact.revision}.${artifact.format}"`)
+      .send(createReadStream(path.join(config.outputDir, artifact.path)));
   });
 
   app.get('/api/usage', async (req) => usageOf(config, (await need(req)).id,

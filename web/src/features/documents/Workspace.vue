@@ -120,14 +120,14 @@ function goOn(): void {
 }
 async function takeRemedy(targets: string[], apply: boolean): Promise<void> {
   try {
-    await api(`/api/jobs/${props.id}/remedies`, { method: 'POST', body: { targets, apply } });
+    await api(`/api/jobs/${props.id}/remedies`, { method: 'POST', body: { targets, apply, revision: job.value?.revision } });
     doc.refresh();
     void refreshDocuments();
   } catch (failure) { toast(messageOf(failure), 'error'); }
 }
 async function markChecked(check: Check, checked: boolean): Promise<void> {
   try {
-    await api(`/api/jobs/${props.id}/checks`, { method: 'POST', body: { key: check.key, checked } });
+    await api(`/api/jobs/${props.id}/checks`, { method: 'POST', body: { key: check.key, checked, revision: job.value?.revision } });
     doc.refresh();
     void refreshDocuments();
   } catch (failure) { toast(messageOf(failure), 'error'); }
@@ -197,7 +197,7 @@ const days = computed(() => session.info.value?.limits.retentionDays ?? 7);
           <template v-else>
             <Tip text="Translate again with your terms"><Button variant="ghost" size="icon-sm" aria-label="Translate again" @click="again = true"><RefreshCw /></Button></Tip>
             <Tip text="Finished with it? Delete it"><Button variant="ghost" size="icon-sm" aria-label="Delete" @click="asking = true"><Trash2 /></Button></Tip>
-            <Button v-if="canRetry(job)" size="sm" @click="retry"><RotateCcw /> Try again</Button>
+            <Button v-if="canRetry(job)" size="sm" @click="retry"><RotateCcw /> {{ job.stage === 'export_failed' ? 'Retry export' : 'Try again' }}</Button>
             <Button v-if="job.status === 'done'" as="a" :href="`/api/download/${job.id}`" download size="sm" class="ml-1"><Download /> <span class="max-sm:sr-only">Download</span></Button>
           </template>
         </div>

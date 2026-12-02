@@ -1,7 +1,6 @@
 /** What a kind of file has to bring along to be translated. */
 import type { Issue } from '../types.js';
 import type { Unit } from '../units.js';
-import type { OoxmlPackage } from './ooxml/package.js';
 
 export type FormatId = 'docx' | 'pptx' | 'xlsx' | 'idml';
 
@@ -18,9 +17,7 @@ export interface FormatInfo {
   program: string;
   /** "Word document". */
   name: string;
-  /** The renderer's filter for it, and what to tell that filter beside the usual. */
-  pdfFilter?: string;
-  pdfOptions?: Record<string, boolean | string>;
+
 }
 
 /** Follows the writing of translations and takes care of what depends on them as a whole. */
@@ -48,6 +45,4 @@ export interface OpenedDocument {
 
 export interface DocumentFormat extends FormatInfo {
   open(buffer: Buffer): OpenedDocument;
-  /** Makes a copy of the file ready for the renderer; what comes from outside the file is removed for all formats alike. */
-  prepareForRendering?(buffer: Buffer): OoxmlPackage;
 }

@@ -1,12 +1,12 @@
 # Stable InDesign and Word translation
 
-Updated: 2026-12-02. This file supersedes the earlier maintenance plan and is the implementation handoff for a fresh session. Milestone checkpoints record implemented experimental behavior; remaining acceptance gates stay explicit.
+Updated: 2026-12-02. This file supersedes the earlier maintenance plan and is the implementation handoff for a fresh session. Milestone checkpoints record implemented behavior and its qualification limits; remaining acceptance gates stay explicit.
 
 ## Start here
 
-1. Read `CONTRIBUTING.md`, inspect `git status --short`, and preserve existing changes. Milestone 1 is committed separately from the account/provider changes, which remain uncommitted; preserve them and establish ownership before staging or committing.
+1. Read `CONTRIBUTING.md`, inspect `git status --short`, and preserve existing changes. Milestones 1 and 2 are committed separately from the account/provider changes, which remain uncommitted; preserve them and establish ownership before staging or committing.
 2. Read the current format registry, IDML adapter/tests, queue, workspace correction flow, preview service, and retention code. Inspect implementation before treating an item below as complete.
-3. Milestone 1 has an experimental implementation checkpoint below. Continue with the shared lifecycle in **Milestone 2**. Arrange native InDesign prerequisites concurrently; continue independent work if those prerequisites are unavailable.
+3. Milestones 1 and 2 have implementation checkpoints below. The next milestone is **Milestone 3**, requiring licensed native InDesign prerequisites. Do not treat the shared lifecycle or offline adapters as native qualification.
 4. After each milestone, update this file with implemented behavior, checks actually run, unresolved limitations, and the next step. Keep features experimental until their acceptance gates pass.
 
 ## Milestone 1 implementation checkpoint — 2026-12-02
@@ -26,6 +26,26 @@ Commit preparation also verified an isolated staged snapshot without the unrelat
 Limitations: no native reopening, composition previews, font/link preflight, historical compatibility certification or real-manual IDML export is available. Hidden/locked/frame state is preserved; layout classifications remain unverified. Keep IDML experimental and disabled by default. Existing stored leaf-unit IDML correction logs predate this segmentation and need a fresh translation; lifecycle migration is separate.
 
 Next step: Milestone 2, the source/working-document/artifact lifecycle. Arrange native InDesign prerequisites independently.
+
+## Milestone 2 implementation checkpoint — 2026-12-02
+
+Implemented the shared source, working-document and artifact lifecycle. Stopped after Milestone 2; no native InDesign integration was added.
+
+- Source identification remains separate from synchronous engine parsing. Asynchronous adapters inspect, normalize, export and preflight around the engine. Office rendering preparation/filter settings now belong to an Office adapter, rather than the generic format interface. Built-in import/export is identity conversion; an injected offline fixture proves differing source, working and output formats.
+- Additive, repeatable SQLite migration registers historical source/download files in place without rewriting bytes. Startup reconciles MIME/size/hash and legacy auxiliary artifacts. Jobs persist source format/version (unknown when unavailable), working format, converter/version, source SHA-256, translation count, desired correction revision, published revision and review state. Legacy routes and session format fields remain; session capabilities are additive.
+- Job-owned artifact rows record actual format/MIME, revision, relative path, size and publication state. Owner-only listing/download routes are `/api/jobs/:id/artifacts` and `/api/jobs/:id/artifacts/:artifact`; primary downloads use the actual published output format. Immutable working sources, translated checkpoints, exports, reports, paragraph snapshots and PDFs are retained until deletion/expiry.
+- Processing follows validate, inspect, normalize, translate, rebuild, export and preflight, ending in ready or review_required. A successful draft requiring review remains downloadable. Required preflight review cannot be cleared merely by checking translation findings.
+- Translation results and usage are committed before export. Stable operation IDs survive retries. Export retry/recovery never constructs a provider backend or repeats translation charges. Failed exports expose retry and keep the previous successful revision downloadable; partial export sets are not exposed.
+- Corrections/undo/remedies use durable snapshots and immutable working source. Revision-aware writes reject stale updates with HTTP 409; legacy requests are serialized and compare their server-read revision. The web editor sends revisions. New changes reset review evidence, and paragraph polling revisions survive persistence. Publication switches the complete artifact set and primary pointer in a guarded SQLite transaction after files exist. A superseded slow export, including a failed one, cannot prevent the newest accepted correction from rebuilding.
+- Restart resumes checkpointed exports and accepted corrections; incomplete translation is explicitly interrupted and requires a manual retry. Deletion/account removal/expiry cancel active work and prevent publication. Cleanup includes all artifact revisions and job-owned worker directories; abandoned operation files are recovered or aged out while active work and unrelated files are preserved. Deployment guidance documents consistent closed-database/artifact backups, and restoration is tested.
+
+Validation with Node 24.18.0, offline providers and synthetic fixtures: `npm run check`, `npm run lint`, `npm test` (227 passed, one optional renderer test skipped), `npm run test:web` (four passed), and `npm run build`. The 14 new lifecycle scenarios cover migration/idempotence, actual format/MIME, owner access, charge-free export retry, partial publication failure, review-required drafts, stale writes, superseded exports, interrupted-stage recovery, correction/deletion/account/expiry races, temporary-file retention and backup restoration.
+
+Browser checks: four passed, two expected skips (optional real renderer and default-disabled IDML); a separate `EXPERIMENTAL_IDML=true` IDML browser check passed. Runs used installed Chromium headless shell 1208 and permission to bind the local test server after the sandbox rejected localhost binding. An isolated milestone-only snapshot, excluding all account/provider changes, also passed checks, lint, build, engine/server tests (226 passed, one skipped), Vue tests (four passed), and both standard and opt-in IDML browser checks.
+
+Remaining limitations: one application replica remains required; coordination uses the single SQLite writer and process-local job locks. Translation interrupted before its complete durable checkpoint may spend credits again on explicit retry; conversion/export retry after that checkpoint does not. Historical producer/converter versions cannot be recovered when absent. Existing IDML leaf-unit correction logs retain the Milestone 1 fresh-translation limitation. Native InDesign access, real application reopening/fidelity certification, native preflight and native composition previews remain unqualified and belong to later milestones. IDML stays experimental and disabled by default. Offline adapters and mocked PDF tests are lifecycle evidence, not native fidelity evidence.
+
+Next step: Milestone 3 only when licensed InDesign Server prerequisites are available; no further milestone was started here.
 
 ## Product outcome and boundaries
 

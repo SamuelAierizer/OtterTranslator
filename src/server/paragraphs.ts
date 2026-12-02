@@ -68,6 +68,15 @@ export class ParagraphLog {
     await fs.rename(temporary, file);
   }
 
+  /** A durable full snapshot with a monotonic polling revision. */
+  static snapshot(items: Stored[], revision: number): ParagraphLog {
+    const log = new ParagraphLog();
+    log.rev = revision;
+    log.reading = false;
+    for (const item of items) log.items.set(item.position, { rev: revision, item });
+    return log;
+  }
+
   static async load(file: string): Promise<ParagraphLog | null> {
     try {
       const data = JSON.parse(await fs.readFile(file, 'utf8')) as { rev: number; items: Array<[number, number, Stored]> };

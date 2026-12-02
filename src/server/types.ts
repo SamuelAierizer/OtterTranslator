@@ -26,6 +26,20 @@ export interface MagicToken {
 export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'blocked' | 'quota_exhausted';
 
 export interface Job {
+  source_format: string;
+  source_version: string | null;
+  working_format: string;
+  converter: string | null;
+  converter_version: string | null;
+  source_revision: string | null;
+  revision: number;
+  translation_revision: number;
+  published_revision: number;
+  preflight_required: number;
+  review_state: 'pending' | 'ready' | 'review_required';
+  deleting: number;
+  checkpoint: string | null;
+  translation_data: string | null;
   id: string;
   user_id: string;
   status: JobStatus;

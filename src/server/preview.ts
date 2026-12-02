@@ -1,7 +1,9 @@
 /** Cached, owner-protected previews. One conversion runs at a time across the server. */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { formatById } from '../engine/formats/index.js';
+import { officeRendering } from '../engine/formats/office.js';
+import { jobLock, Lifecycle, artifactDirectory } from './lifecycle.js';
+import { randomUUID } from 'node:crypto';
 import { getDb } from './db.js';
 import type { Config } from './config.js';
 import type { Job } from './types.js';
@@ -23,7 +25,7 @@ export class Previews {
   constructor(private config: Config, private render: PreviewRenderer | null) {}
 
   async status(job: Job, request = false) {
-    if (!this.render || !formatById(job.format).pdfFilter) return { available: false, source: 'none', result: 'none', updating: false, version: 0 };
+    if (!this.render || !officeRendering[(job.working_format || job.format) as keyof typeof officeRendering]) return { available: false, source: 'none', result: 'none', updating: false, version: 0 };
     for (const [key, task] of this.tasks) {
       if (task.state !== 'rendering' && task.expires <= Date.now()) this.tasks.delete(key);
     }
@@ -33,7 +35,7 @@ export class Previews {
       if (!input || (name === 'result' && job.status !== 'done')) return 'none';
       const destination = previewFile(this.config.outputDir, job.id, name);
       let stamp: string;
-      try { stamp = await stampOf(input); } catch { return 'none'; }
+      try { stamp = `${name === 'result' ? job.published_revision : job.source_revision}:${await stampOf(input)}`; } catch { return 'none'; }
       let cached: Cache | null = null;
       try {
         cached = JSON.parse(await fs.readFile(`${destination}.json`, 'utf8')) as Cache;
@@ -58,19 +60,36 @@ export class Previews {
             const current = await getDb().get<Job>('SELECT * FROM jobs WHERE id=? AND expires_at>?', [job.id, new Date().toISOString()]);
             if (!current) { this.tasks.delete(key); return; }
             if (name === 'result' && current.updating) { pending.state = 'none'; return; }
-            const pdf = await this.render!(input, path.extname(input), this.abort.signal);
+            const lifecycle = new Lifecycle(this.config);
+            const operation = await lifecycle.operation(current, `preview-${name}`);
+            let pdf: Buffer;
+            try {
+              pdf = await this.render!(input, path.extname(input), AbortSignal.any([this.abort.signal, operation.context.signal]), path.join(this.config.outputDir, operation.directory));
+            } finally {
+              operation.release();
+              await fs.rm(path.join(this.config.outputDir, operation.directory), { recursive: true, force: true });
+              await getDb().run('DELETE FROM operations WHERE id=?', [operation.context.id]);
+              await lifecycle.discardIfDeleted(job.id, operation.directory);
+            }
             const alive = await getDb().get<Job>('SELECT * FROM jobs WHERE id=? AND expires_at>?', [job.id, new Date().toISOString()]);
             if (!alive) { this.tasks.delete(key); return; }
-            if ((name === 'result' && alive.updating) || await stampOf(input) !== stamp) { pending.state = 'none'; return; }
-            const next = { stamp, version: Math.max(Date.now(), (cached?.version ?? 0) + 1) };
-            await fs.writeFile(`${destination}.tmp`, pdf);
-            await fs.rename(`${destination}.tmp`, destination);
-            await fs.writeFile(`${destination}.json.tmp`, JSON.stringify(next));
-            await fs.rename(`${destination}.json.tmp`, `${destination}.json`);
-            // Deletion can race the publication of a converted file.
-            if (!await getDb().get('SELECT id FROM jobs WHERE id=? AND expires_at>?', [job.id, new Date().toISOString()])) {
-              await Promise.all([destination, `${destination}.json`].map((file) => fs.rm(file, { force: true })));
-            }
+            if ((name === 'result' && (alive.updating || alive.published_revision !== job.published_revision)) || `${name === 'result' ? alive.published_revision : alive.source_revision}:${await stampOf(input)}` !== stamp) { pending.state = 'none'; return; }
+            await jobLock(job.id, async () => {
+              const latest = await getDb().get<Job>('SELECT * FROM jobs WHERE id=? AND deleting=0 AND expires_at>?', [job.id, new Date().toISOString()]);
+              if (!latest || (name === 'result' && (latest.updating || latest.published_revision !== job.published_revision))) { pending.state = 'none'; return; }
+              const next = { stamp, version: Math.max(Date.now(), (cached?.version ?? 0) + 1) };
+              const revision = name === 'source' ? 0 : job.published_revision;
+              const relative = path.join(artifactDirectory(job.id), `preview-${name}-r${revision}.pdf`);
+              await fs.mkdir(path.dirname(path.join(this.config.outputDir, relative)), { recursive: true });
+              const immutable = path.join(this.config.outputDir, relative);
+              try { await fs.writeFile(immutable, pdf, { flag: 'wx' }); }
+              catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; pdf = await fs.readFile(immutable); }
+              await fs.writeFile(`${destination}.tmp`, pdf);
+              await fs.rename(`${destination}.tmp`, destination);
+              await fs.writeFile(`${destination}.json.tmp`, JSON.stringify(next));
+              await fs.rename(`${destination}.json.tmp`, `${destination}.json`);
+              await getDb().run("INSERT OR IGNORE INTO artifacts (id,job_id,kind,format,mime,revision,path,size,state) VALUES (?,?,?,'pdf','application/pdf',?,?,?,'published')", [randomUUID(), job.id, `preview-${name}`, revision, relative, pdf.length]);
+            });
             this.tasks.delete(key);
           } catch { pending.state = 'failed'; }
         });

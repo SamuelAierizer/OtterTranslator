@@ -17,7 +17,6 @@ export const DOCX: FormatInfo = {
   mainContentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',
   program: 'Word',
   name: 'Word document',
-  pdfFilter: 'writer_pdf_Export',
 };
 
 export class DocxHandler extends OoxmlPackage {

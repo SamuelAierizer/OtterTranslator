@@ -9,6 +9,7 @@ import { getDb } from './db.js';
 import { termsFor, termsIn } from './knowledge.js';
 import type { Config } from './config.js';
 import { ParagraphLog, plainOf, publicOf, type PublicParagraph, type Stored } from './paragraphs.js';
+import { Lifecycle, jobLock, LifecycleError, type LifecycleAdapter, type TranslationData, type Artifact } from './lifecycle.js';
 import type { Job } from './types.js';
 
 export class WorkspaceError extends Error {
@@ -47,21 +48,37 @@ export class Workspace {
   /** Documents that are being rebuilt, and whether they need another round. */
   private rebuilding = new Map<string, { again: boolean }>();
 
-  constructor(private config: Config) {}
+  readonly lifecycle: Lifecycle;
+  constructor(private config: Config, adapters?: Record<string, LifecycleAdapter>) { this.lifecycle = new Lifecycle(config, adapters); }
+
+  private async edit<T>(job: Job, expected: unknown, work: (fresh: Job) => Promise<T>): Promise<T> {
+    return jobLock(job.id, async () => {
+      const fresh = await this.lifecycle.current(job.id);
+      if ((expected !== undefined && (!Number.isInteger(expected) || expected !== fresh.revision)) || job.revision !== fresh.revision)
+        throw new WorkspaceError(409, 'A newer revision exists. Reload the document.');
+      return work(fresh);
+    });
+  }
 
   /** The log of a document being translated is kept in memory until it is done. */
   track(id: string, log: ParagraphLog): void { this.live.set(id, log); }
   release(id: string): void { this.live.delete(id); }
 
   async log(job: Job): Promise<ParagraphLog | null> {
-    return this.live.get(job.id) ?? ParagraphLog.load(filesOf(this.config, job).paragraphs);
+    if (this.live.has(job.id)) return this.live.get(job.id)!;
+    if (job.translation_data) {
+      const data = JSON.parse(job.translation_data) as TranslationData;
+      return ParagraphLog.snapshot(data.paragraphs, data.paragraphRevision ?? job.revision);
+    }
+    return ParagraphLog.load(filesOf(this.config, job).paragraphs);
   }
 
-  anchor = (job: Job) => (job.format === 'docx' && this.config.preview ? anchorName : () => null);
+  anchor = (job: Job) => ((job.working_format || job.format) === 'docx' && this.config.preview ? anchorName : () => null);
 
   async report(job: Job): Promise<{ issues: CheckedIssue[] } | null> {
     try {
-      const report = JSON.parse(await fs.readFile(filesOf(this.config, job).report, 'utf8')) as TranslationReport;
+      const artifact = await getDb().get<Artifact>("SELECT * FROM artifacts WHERE job_id=? AND kind='report' AND revision=?", [job.id, job.published_revision]);
+      const report = JSON.parse(await fs.readFile(artifact ? path.join(this.config.outputDir, artifact.path) : filesOf(this.config, job).report, 'utf8')) as TranslationReport;
       const checked = new Set(parse<string[]>(job.checked, []));
       return { issues: report.issues.map((issue) => ({ ...issue, key: issueKey(issue), checked: checked.has(issueKey(issue)) })) };
     } catch (error) {
@@ -70,28 +87,31 @@ export class Workspace {
     }
   }
 
-  /** Remembers the report of a translation and how much of it is still to be looked at. */
-  async keepReport(job: Job, report: TranslationReport): Promise<void> {
-    const files = filesOf(this.config, job);
-    await fs.writeFile(files.report, JSON.stringify(report));
-    const checked = new Set(parse<string[]>(job.checked, []));
-    const open = report.issues.filter((issue) => !checked.has(issueKey(issue)) && !issue.applied).length;
-    await getDb().run('UPDATE jobs SET issues=? WHERE id=?', [open, job.id]);
+  async setChecked(job: Job, key: string, checked: boolean, expected?: unknown): Promise<void> {
+    return this.edit(job, expected, fresh => this.checkOnce(fresh, key, checked));
   }
-
-  async setChecked(job: Job, key: string, checked: boolean): Promise<void> {
+  private async checkOnce(job: Job, key: string, checked: boolean): Promise<void> {
+    if (job.updating || job.published_revision !== job.revision) throw new WorkspaceError(409, 'Wait for the current revision before checking it.');
     const set = new Set(parse<string[]>(job.checked, []));
     if (checked) set.add(key); else set.delete(key);
     await getDb().run('UPDATE jobs SET checked=? WHERE id=?', [JSON.stringify([...set]), job.id]);
     const report = await this.report({ ...job, checked: JSON.stringify([...set]) });
-    if (report) await getDb().run('UPDATE jobs SET issues=? WHERE id=?', [report.issues.filter((issue) => !issue.checked && !issue.applied).length, job.id]);
+    if (report) {
+      const issues = report.issues.filter((issue) => !issue.checked && !issue.applied).length;
+      const state = issues || job.preflight_required ? 'review_required' : 'ready';
+      await getDb().run('UPDATE jobs SET issues=?,review_state=?,stage=? WHERE id=?', [issues, state, state, job.id]);
+    }
   }
 
   /** Chooses, for places, whether the offered remedy is taken; the file is written again. */
-  async setRemedies(job: Job, targets: string[], apply: boolean): Promise<void> {
+  async setRemedies(job: Job, targets: string[], apply: boolean, expected?: unknown): Promise<void> {
+    return this.edit(job, expected, fresh => this.remediesOnce(fresh, targets, apply));
+  }
+  private async remediesOnce(job: Job, targets: string[], apply: boolean): Promise<void> {
     const set = new Set(parse<string[]>(job.remedies, []));
     for (const target of targets) { if (apply) set.add(target); else set.delete(target); }
     await getDb().run('UPDATE jobs SET remedies=? WHERE id=?', [JSON.stringify([...set]), job.id]);
+    await this.keep({ ...job, remedies: JSON.stringify([...set]) }, await this.writable(job));
     this.rebuild(job.id);
   }
 
@@ -101,14 +121,17 @@ export class Workspace {
     if (!log || !item) throw new WorkspaceError(404, 'This paragraph does not exist.');
     const same = log.all().filter((other) => other.position !== position && other.segments.length === item.segments.length && other.segments.every((segment, i) => segment.source === item.segments[i].source)).length;
     return {
-      ...publicOf(item, this.anchor(job)(item.blockId)), corrected: item.state === 'edited', same, terms: await termsIn(job.user_id, job.from_lang, job.to_lang, job.glossaries ? parse<string[]>(job.glossaries, []) : null, item.source),
+      revision: job.revision, ...publicOf(item, this.anchor(job)(item.blockId)), corrected: item.state === 'edited', same, terms: await termsIn(job.user_id, job.from_lang, job.to_lang, job.glossaries ? parse<string[]>(job.glossaries, []) : null, item.source),
       segments: item.segments.map((segment, i) => ({ source: segment.source, target: segment.target, machine: item.machine?.[i] ?? segment.target })),
       marks: item.marks,
     };
   }
 
   /** Records a correction. The pieces are checked first; nothing is changed when one is not acceptable. */
-  async correct(job: Job, position: number, texts: Array<string | null>, everywhere: boolean): Promise<{ changed: number; paragraph: PublicParagraph }> {
+  async correct(job: Job, position: number, texts: Array<string | null>, everywhere: boolean, expected?: unknown): Promise<{ changed: number; paragraph: PublicParagraph }> {
+    return this.edit(job, expected, fresh => this.correctOnce(fresh, position, texts, everywhere));
+  }
+  private async correctOnce(job: Job, position: number, texts: Array<string | null>, everywhere: boolean): Promise<{ changed: number; paragraph: PublicParagraph }> {
     const log = await this.writable(job);
     const item = log.get(position);
     if (!item || item.segments.length === 0) throw new WorkspaceError(404, item ? 'This paragraph can be read but not corrected.' : 'This paragraph does not exist.');
@@ -129,7 +152,10 @@ export class Workspace {
   }
 
   /** Takes a correction back: the machine translation returns. */
-  async undo(job: Job, position: number): Promise<{ changed: number; paragraph: PublicParagraph }> {
+  async undo(job: Job, position: number, expected?: unknown): Promise<{ changed: number; paragraph: PublicParagraph }> {
+    return this.edit(job, expected, fresh => this.undoOnce(fresh, position));
+  }
+  private async undoOnce(job: Job, position: number): Promise<{ changed: number; paragraph: PublicParagraph }> {
     const log = await this.writable(job);
     const item = log.get(position);
     if (!item?.machine || item.state !== 'edited') throw new WorkspaceError(404, 'This paragraph has not been corrected.');
@@ -149,9 +175,11 @@ export class Workspace {
   }
 
   private async keep(job: Job, log: ParagraphLog): Promise<void> {
-    await log.save(filesOf(this.config, job).paragraphs);
     const corrections = log.all().filter((item) => item.state === 'edited').length;
-    await getDb().run('UPDATE jobs SET corrections=?, updating=1 WHERE id=?', [corrections, job.id]);
+    this.live.delete(job.id);
+    const old = job.translation_data ? JSON.parse(job.translation_data) as TranslationData : undefined;
+    const data: TranslationData = { paragraphs: log.all(), paragraphRevision: log.rev, remedies: parse<string[]>(job.remedies, []), demo: old?.demo ?? this.config.demo };
+    await getDb().run("UPDATE jobs SET corrections=?,updating=1,revision=revision+1,translation_data=?,checkpoint=NULL,checked='[]',review_state='pending' WHERE id=? AND revision=? AND deleting=0", [corrections, JSON.stringify(data), job.id, job.revision]);
   }
 
   /** Writes corrections and chosen remedies into the file, one round at a time per document. */
@@ -165,11 +193,13 @@ export class Workspace {
         do {
           state.again = false;
           const job = await getDb().get<Job>('SELECT * FROM jobs WHERE id=?', [id]);
-          if (!job || job.status !== 'done') break;
-          await this.writeOnce(job);
+          if (!job || job.status !== 'done' || (!job.updating && job.stage !== 'export_failed')) break;
+          try { await this.writeOnce(job); }
+          catch (error) { if (state.again || (error instanceof LifecycleError && error.status === 409)) state.again = true; else throw error; }
         } while (state.again);
       } catch (error) {
-        console.error('Rebuilding a document failed', error);
+        if (!(error instanceof LifecycleError && error.status === 404)) console.error('Rebuilding a document failed', error);
+        await getDb().run("UPDATE jobs SET stage='export_failed',error_message='Rebuild or export failed. Retry without another translation charge.' WHERE id=? AND deleting=0", [id]);
       } finally {
         this.rebuilding.delete(id);
         this.live.delete(id);
@@ -184,19 +214,21 @@ export class Workspace {
   }
 
   private async writeOnce(job: Job): Promise<void> {
-    const files = filesOf(this.config, job);
-    const log = await this.log(job);
-    if (!log || !files.output) return;
+    const data = job.translation_data ? JSON.parse(job.translation_data) as TranslationData : null;
+    const log = data ? ParagraphLog.snapshot(data.paragraphs, data.paragraphRevision ?? job.revision) : await this.log(job);
+    if (!log) return;
     let report: TranslationReport | undefined;
-    const output = await rebuildDocument(await fs.readFile(files.input), {
+    const source = await this.lifecycle.import(job, new AbortController().signal);
+    const fresh = await this.lifecycle.current(job.id);
+    if (fresh.revision !== job.revision) throw new LifecycleError(409, 'Superseded rebuild');
+    job = fresh;
+    await this.lifecycle.stage(job.id, 'rebuild');
+    const output = await rebuildDocument(source, {
       from: job.from_lang, to: job.to_lang, paragraphs: log.all(), demo: this.config.demo, terms: await jobTerms(job),
       remedies: parse<string[]>(job.remedies, []),
-      onReport: (made) => { report = made; },
-      onParagraphs: (updates) => log.publish(updates),
+      onReport: made => { report = made; },
     });
-    await fs.writeFile(`${files.output}.tmp`, output);
-    await fs.rename(`${files.output}.tmp`, files.output);
-    await log.save(files.paragraphs);
-    if (report) await this.keepReport(job, report);
+    job = await this.lifecycle.checkpoint(job, output, { paragraphs: log.all(), paragraphRevision: log.rev, report, remedies: parse<string[]>(job.remedies, []), demo: this.config.demo }, false);
+    await this.lifecycle.publish(job);
   }
 }

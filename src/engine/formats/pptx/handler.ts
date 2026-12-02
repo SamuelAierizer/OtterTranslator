@@ -16,9 +16,6 @@ export const PPTX: FormatInfo = {
   mainContentType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml',
   program: 'PowerPoint',
   name: 'PowerPoint presentation',
-  pdfFilter: 'impress_pdf_Export',
-  // So that slides have the same numbers in the preview.
-  pdfOptions: { ExportHiddenSlides: true },
 };
 
 export interface Slide {
