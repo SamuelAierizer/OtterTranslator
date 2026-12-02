@@ -3,7 +3,7 @@ import { api } from './api';
 
 export interface SessionUser { email: string; createdAt: string; hasPassword: boolean; needsCurrentPassword: boolean }
 /** A kind of file that can be translated. */
-export interface FileFormat { id: string; /** With the dot. */ extension: string; name: string; program: string }
+export interface FileFormat { experimental?: boolean; id: string; /** With the dot. */ extension: string; name: string; program: string }
 export interface SessionInfo {
   user: SessionUser | null;
   registration: 'open' | 'closed' | 'allowlist';

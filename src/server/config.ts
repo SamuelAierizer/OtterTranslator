@@ -24,6 +24,7 @@ export interface Config {
   concurrency: number;
   /** Whether original and result can be shown as pages. */
   preview: boolean;
+  experimentalIdml: boolean;
   trustProxy: string | boolean;
 }
 
@@ -53,6 +54,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     queuedJobsTotal: number(env.QUEUED_JOBS, 50),
     concurrency: number(env.JOB_CONCURRENCY, 2),
     preview: env.PREVIEW !== 'false',
+    experimentalIdml: env.EXPERIMENTAL_IDML === 'true',
     trustProxy: env.TRUST_PROXY === 'true' ? true : env.TRUST_PROXY || false,
   };
 }

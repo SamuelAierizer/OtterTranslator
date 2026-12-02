@@ -70,3 +70,11 @@ Personal API keys, cross-document remembered corrections/shared phrases, and Exc
 Realistic files still need to be opened and inspected in Word, PowerPoint and Excel. Automated synthetic round-trips do not establish Office compatibility for every document. A tiny Microsoft smoke check verifies credentials and basic translation, not document fidelity.
 
 MIT licensed.
+
+## Experimental IDML
+
+IDML submission is disabled by default. Set `EXPERIMENTAL_IDML=true` to enable it for the web app and CLI. The upload screen labels this capability experimental. Ordinary Office formats remain available.
+
+The adapter translates paragraph text across character styles and preserves inline objects and package assets. It includes story paragraphs regardless of visibility or locking, including threaded/parent-page/anchored-frame stories and nested table cells and notes. Story text beyond frame capacity is included; determining actual overset text requires InDesign. Unsupported text-bearing XML is preserved and reported with a location and bounded excerpt. Raster, outlined and externally linked artwork text is not translated. Source identity output remains byte-identical; translated archives use IDML packaging conventions.
+
+IDML has no composition preview or native preflight. Open results in InDesign to review wrapping, overflow, fonts, links and generated references. Synthetic tests do not establish native compatibility. Existing correction/undo rebuilds use immutable uploaded input; no native INDD support is enabled.

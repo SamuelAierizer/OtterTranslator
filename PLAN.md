@@ -1,37 +1,182 @@
-# Release plan
+# Stable InDesign and Word translation
 
-The engine, Fastify server and Vue app are merged. DOCX/PPTX/XLSX, password accounts, text workspace, corrections/undo, CSV word lists and usage are implemented. Recovery decisions are in docs/adr/0001-merge-base.md; detailed merge history remains in .scratch/merge/handoff.md.
+Updated: 2026-12-02. This file supersedes the earlier maintenance plan and is the implementation handoff for a fresh session. Milestone checkpoints record implemented experimental behavior; remaining acceptance gates stay explicit.
 
-## Current maintenance pass
+## Start here
 
-- Repair provider script loading and add a minimal, usage-recorded Microsoft smoke check.
-- Apply DevOtter branding and self-hosted fonts; default light with explicit Dark/System choices.
-- Fix Docker's frontend build/runtime files and update current setup/deployment documentation.
-- Add Vue regression tests, browser correction/download/undo coverage and appearance coverage.
-- Add linting, CI and an optional pre-commit check.
-- Do not advertise unfinished page preview or personal keys as available.
+1. Read `CONTRIBUTING.md`, inspect `git status --short`, and preserve existing changes. Milestone 1 is committed separately from the account/provider changes, which remain uncommitted; preserve them and establish ownership before staging or committing.
+2. Read the current format registry, IDML adapter/tests, queue, workspace correction flow, preview service, and retention code. Inspect implementation before treating an item below as complete.
+3. Milestone 1 has an experimental implementation checkpoint below. Continue with the shared lifecycle in **Milestone 2**. Arrange native InDesign prerequisites concurrently; continue independent work if those prerequisites are unavailable.
+4. After each milestone, update this file with implemented behavior, checks actually run, unresolved limitations, and the next step. Keep features experimental until their acceptance gates pass.
 
-## Release gates
+## Milestone 1 implementation checkpoint — 2026-12-02
 
-- Run all offline checks after the final changes.
-- Build/run the container and confirm persistence across restart on a Docker-enabled host.
-- Inspect real translated files in Word, PowerPoint and Excel: no repair prompts, intact formatting/formulas/links, acceptable overflow/pagination. Use small files and explicitly budget provider calls.
-- Check the target deployment's HTTPS, sessions, proxy configuration, storage, retention and backups.
-- Complete code and module-design reviews.
+Implemented the experimental engine milestone; native fidelity remains unqualified.
 
-## Features still unfinished
+- `EXPERIMENTAL_IDML=false` is the default. One capability filter drives session advertising, upload validation and CLI eligibility; retry/new-translation submissions also check it. The upload notice stays visible after choosing a file. Detection and existing document correction/download access remain independent of the flag.
+- IDML now uses paragraph canonical units through the shared marker pipeline, including character styles, hyperlink containers, breaks, tabs, literal markers and control characters. Unknown inline structures and artwork remain preserved. Unsafe reconstruction retains the source unit and reports its paragraph identity and bounded excerpt.
+- IDs include story path, structural paragraph index and immutable uploaded-source SHA-256 revision. Translation, rebuild, and server correction/undo tests exercise actual archive output.
+- All referenced and orphan story parts are included once, regardless of visibility or locking. Nested table/cell, note and anchored-frame paragraphs are translated before their enclosing objects are copied. Parent-page/threaded text and captions are covered through their underlying stories. Story text beyond frame capacity is included, but actual overset classification requires native composition. Unsupported content and text outside supported story paragraphs receive location-specific findings; imported artwork receives explicit coverage findings. Unsupported attributed/structured `Content` stays preserved and is reported.
+- Archive tests cover raw duplicate/traversal names, missing references, entities, malformed XML, expanded-size, XML-part and compression limits. Changed archives place the uncompressed `mimetype` first; unchanged identity output remains byte-identical.
 
-- Personal provider keys and associated security/accounting UI.
-- Shared phrases and cross-document remembered corrections. Current corrections rewrite the current document; memory is not wired into the server.
-- Excel/TMX word-list import (CSV works).
-- Recovery-directory cleanup after its files are accounted for and tagged.
+Validation of the combined working tree: `npm run check`, `npm run lint`, `npm test` (213 passed, one optional renderer test skipped), `npm run test:web` (four passed), and `npm run build`. Browser regression: four passed, two skipped (optional real renderer and default-disabled IDML); a separate `EXPERIMENTAL_IDML=true` IDML browser run passed. Browser runs used installed Chromium headless shell 1208 via `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` and permission to bind the local test server. No live provider calls or private fixtures were used.
 
-These features must be completed or explicitly deferred for a scoped release; this maintenance pass does not claim they are implemented.
+Commit preparation also verified an isolated staged snapshot without the unrelated account/provider changes: type checks, lint, build, engine/server tests (212 passed, one skipped), Vue tests (four passed), and the same standard and opt-in IDML browser checks.
 
-## Validation — 2026-11-27
+Limitations: no native reopening, composition previews, font/link preflight, historical compatibility certification or real-manual IDML export is available. Hidden/locked/frame state is preserved; layout classifications remain unverified. Keep IDML experimental and disabled by default. Existing stored leaf-unit IDML correction logs predate this segmentation and need a fresh translation; lifecycle migration is separate.
 
-193 engine/server tests, four Vue tests and three Chromium browser tests pass; lint, all TypeScript checks and production build pass. Browser checks cover corrections and downloaded XML after save/undo, populated document lists, mobile width and theme selection. Desktop/mobile screenshots were inspected. Compose configuration validates, but image build/runtime verification is blocked by the stopped Docker daemon. CI is configured and has not run remotely. Microsoft verification used one successful eleven-character sentence; all other tests were offline.
+Next step: Milestone 2, the source/working-document/artifact lifecycle. Arrange native InDesign prerequisites independently.
 
-## Preview implementation — 2026-11-27
+## Product outcome and boundaries
 
-Server-side preview conversion is implemented for all three Office formats. The document workspace offers original, translation, side-by-side and text modes, with zoom/linked scrolling and automatic result regeneration after corrections. LibreOffice is installed locally and included in Docker. Preview access, caching, correction invalidation, failures and deletion races have dedicated server tests; actual conversion and browser rendering use synthetic files without API credits. Real-world Office fidelity and Docker runtime validation remain external checks.
+Translate editable scouting manuals while preserving their document structure, styling, artwork, and editing workflow. Users must be able to review the source and result, correct translations, and download usable editable files.
+
+| Input | Intended outputs | Completion requirement |
+| --- | --- | --- |
+| DOCX | DOCX and PDF previews | Preserve supported Word content and report unsupported features; qualify real files in Word |
+| DOC | DOC primary download; DOCX alternative after fidelity review; PDF previews | Validate normalization before translation; assess both final formats; preserve DOC when DOCX is unsuitable |
+| IDML | IDML; INDD and PDF through native composition | Paragraph-context translation, asset/dependency checks, native reopening and preflight |
+| INDD | IDML, INDD saved by the installed worker version, and PDF previews | Licensed native import/composition worker available and tested |
+| Packaged document/book | Translated document/book package with assets, plus chapter previews | Preserve asset paths, chapter order, numbering, contents and cross-references |
+
+- Fixed compatibility target: InDesign releases used between December 2016 and December 2026. Record exact producing application/build rather than deriving it from a document's name or date. Include CS6 as an additional real-corpus case because the supplied JLTC manual was produced with it.
+- Native INDD output targets the installed worker version. Older applications use the IDML output; native save-back to every historical INDD version is outside the contract. Qualify actual IDML reopening instead of assuming interchange guarantees every newer feature survives.
+- Preserve geometry, paragraph/character styles, and artwork by default. Translation may change wrapping and pagination. Report overflow and layout changes; apply fitting remedies only through explicit user choice.
+- Editable document text is in scope. Raster image text, outlined lettering, and text inside externally linked artwork remain preserved assets with specific coverage findings, unless a later feature explicitly translates them.
+- Separate editions of a manual are independent jobs. Cross-edition translation memory, OCR, an InDesign layout editor, and translation of arbitrary plug-in objects are separate work.
+- Retain current DOCX/PPTX/XLSX behavior throughout the migration.
+
+## Verified starting point (before Milestone 1)
+
+The existing Vue/Fastify application has Office translation, terminology, text review, corrections/undo, and LibreOffice PDF previews. Those components are reusable; actual Office application fidelity remains a release gate.
+
+The current uncommitted InDesign work adds:
+
+- `src/engine/formats/idml/`: package validation and individual `Content`-node replacement, with untouched identity output preserved byte-for-byte.
+- IDML registration, optional Office rendering fields, upload/retention handling, and five synthetic IDML tests.
+- A standalone preview evaluation script and `docs/indesign-preview-evaluation.md`.
+
+Known defects and gaps:
+
+- **Translation context bug:** each `Content` node is translated independently. A word styled as `trans` + `lation` is sent as separate fragments. Replace this with paragraph-level canonical units before treating IDML as usable translation support.
+- Content nodes with child elements are skipped without a specific inventory. Generic warnings do not account for actual omitted text or identify its location.
+- IDML is currently advertised alongside ordinary formats despite its experimental status. There is no capability/qualification gate.
+- No native INDD import/export, conversion worker, artifact model, packaged assets/books, DOC handling, generated-reference refresh, or composition-based preflight exists.
+- IDML preview is disabled. Optional fields on the existing Office interface do not constitute a renderer-independent pipeline.
+- No historical compatibility matrix or real translated InDesign opening checks exist.
+
+Last review checkpoint (2026-12-02): TypeScript checks, lint, production build, and the engine/server suite passed (204 passed, one skipped). These are historical results to rerun after implementation changes, not fidelity certification. Independent review found no documented-standard violations and five specification gaps: missing inputs, missing conversion/artifact architecture, fragmented paragraph context, incomplete coverage findings, and unqualified historical compatibility.
+
+### Private manual and preview evidence
+
+The supplied local corpus is `/Users/shamu/Downloads/JLTC_2017/`. Inspect it in place; keep private documents and generated private outputs outside version control.
+
+It contains `JLTC_2017.indd`, a 76-page body PDF, a cover PDF, and 147 artwork links, approximately 506 MB total. No IDML or packaged fonts were found. The reference PDF identifies InDesign CS6 (Windows) as its creator.
+
+Read `docs/indesign-preview-evaluation.md` when working on previews. The evaluated `@file-viewer/renderer-design@3.3.7` Worker extracted only a 181 × 256 saved thumbnail from this INDD. The library was evaluated separately, not integrated into the product. It supplies neither native story translation nor INDD export. A source thumbnail must never be shown as a rendered translation.
+
+Use the supplied PDF as a visual reference. Obtain an IDML export or native conversion access before claiming a real-manual translation round-trip. Check font availability/licensing and linked assets before evaluating layout.
+
+## Implementation milestones
+
+### 1. Make experimental IDML translation correct and explicitly gated
+
+- Add an experimental capability flag, disabled by default. Advertise IDML as experimental when enabled and validate that capability on submission. Keep ordinary Office formats available.
+- Build paragraph-level canonical text using the engine's existing formatting/object marker system. Treat character-style boundaries as formatting, not sentence/word boundaries. Preserve whitespace, literal marker-like text, breaks, tabs, hyperlinks, control characters, and inline objects.
+- Reconstruct safely from translated markers, preserving surrounding document XML and unknown structures. Unsafe reconstruction retains the source unit and emits a specific finding.
+- Give units deterministic identities tied to story/paragraph location and source revision so corrections/undo rebuild reproducibly.
+- Inventory text-bearing structures: threaded stories, tables/cells, notes, parent-page text, anchored frames, captions, hidden/locked stories, and overset text. Include editable hidden/locked text while preserving its state. Identify every supported or skipped category; findings include story/paragraph identity and a bounded source excerpt where available.
+- Preserve package safety checks and test duplicate names, traversal, missing references, entity declarations, malformed XML, expanded-size and compression limits. Ensure emitted archives retain required IDML packaging conventions.
+
+**Done when:** mixed-style words/sentences reach the provider intact, reconstruction preserves styles/objects, unsupported content is specifically accounted for, corrections and undo work on IDML, and experimental status is clear before translation. Tests must exercise translation/rebuild behavior, not only direct leaf mutation.
+
+### 2. Introduce source, working document, and artifact lifecycle
+
+- Keep synchronous text parsing inside the engine; add asynchronous import/export orchestration around it. Distinguish source-format identification from working-format parsing and artifact export.
+- Define format capabilities for import, translation, render, export, experimental status, and runtime availability. Replace Office-specific requirements in the generic interface with renderer/adapter contracts; retain Office-specific preparation in the Office adapter.
+- Persist source format/version, working format, converter/version, source revision, translation/correction revision, and review state. Add a job-owned artifact table containing kind, actual format/MIME, revision, path, size, and publication state.
+- Migrate existing jobs without rewriting their files. Retain existing primary-download behavior; add artifact listing and owner-authorized downloads. Extend session capabilities without breaking current clients.
+- Use stages `validate → inspect → normalize → translate → rebuild → export → preflight → ready/review required`. Keep processing failure separate from a successful draft that requires review.
+- Rebuild corrections from immutable working source plus stored translations. Publish a complete new artifact revision atomically; retain the previous successful revision if export fails. Reject stale concurrent updates.
+- Persist translated working results before native export so export retries do not spend translation credits again. Recover interrupted stages explicitly and make retryable conversion/export operations idempotent.
+- Make deletion, account removal, expiry, orphan cleanup and backups account for every job artifact and worker temporary file. Prevent publication after deletion/expiry.
+
+**Done when:** existing Office routes/jobs still work after migration, source/working/output formats may differ, failed export can be retried without translation calls, and correction/deletion/restart races have tests.
+
+### 3. Implement native InDesign worker integration
+
+- Use a licensed InDesign Server service deployed separately from the Node application. Check local deployment/version/API feasibility against official Adobe documentation before writing native scripts. Pin the tested engine version.
+- Define authenticated operations `inspect`, `normalize`, and `compose`. Requests carry an idempotent operation ID, job/revision ID, input artifact references, target language and cancellation ID. Responses carry actual engine version, output artifact references, structured findings, and page/frame mappings. Never accept caller-supplied executable scripts or arbitrary filesystem paths.
+- `inspect`: detect producer/version where available, missing fonts/links, plug-in dependencies, and baseline preflight findings.
+- `normalize`: open a copy, export IDML, source PDF, and structural/dependency metadata.
+- `compose`: import translated IDML, resolve approved packaged assets, apply target-language metadata, refresh generated contents/references, save native INDD, export PDF, and collect result preflight findings.
+- Start with one active conversion per licensed worker. Bound time, memory, disk, page count and output size; support cancellation, worker crash cleanup, and health/capability discovery.
+- Resolve assets only from approved job resources. Disable uploaded script execution and document-driven network access. Preserve originals. Use private artifact transfer, owner access controls and normal retention.
+- Record engine version, operation duration, failures and finding counts without document text or credentials in logs.
+
+**Done when:** a real manual completes inspect/normalize/compose, opens in InDesign without repair, produces useful page mappings/PDFs, and worker timeout/crash/cancellation/retry tests pass. Stubbed worker tests do not satisfy the real native acceptance gate.
+
+### 4. Qualify one complete manual before broadening support
+
+- Use JLTC_2017 as the first private end-to-end case: inventory dependencies and baseline issues; obtain IDML/native normalization; run an identity round-trip; then perform an explicitly budgeted real translation of representative chapters.
+- Compare content/style/object inventories and source/result PDFs. Inspect representative dense pages, tables, styled text, captions, artwork, and notes in InDesign itself.
+- Compare result preflight with the source baseline: separate existing problems from new overset text, missing glyphs, substituted fonts, dropped objects, and broken references.
+- Make findings navigable by chapter/page/frame/story where available. Unavailable fonts/assets or unsupported plug-ins make fidelity unverified; they cannot produce a clean qualification result.
+
+**Done when:** every expected editable-text category is accounted for, representative translations survive reopening, layout findings are actionable, and a correction plus undo regenerates editable outputs and previews correctly. Store test metadata/results, not private content, in the repo.
+
+### 5. Add packaged documents and INDB books
+
+- Accept a ZIP with a document or book root and linked assets. Detect root candidates; require user selection when multiple independent roots exist. Validate paths, archive limits, references, and filenames including Unicode/case collisions relevant to the worker filesystem.
+- Resolve links within the package and preserve relative asset paths. Handle shared assets without unsafe external resolution. List missing or unsupported dependencies before provider work.
+- For INDB, inspect chapter order/numbering, normalize and translate each chapter, then recompose book-level numbering, contents and cross-references. Preserve per-chapter retries and translation results.
+- Produce a translated package with document/book structure and asset links intact, plus ordered chapter previews. Translate each underlying story once even when reused by frames.
+- Keep the ordinary upload limit; add explicit configurable package/expanded-byte limits appropriate to the corpus, with bounded streaming/staging rather than unbounded memory buffers. Document deployment storage needs before enabling large packages.
+- Install/activate only approved licensed fonts through the worker's font workflow; uploading a font must not silently authorize installation.
+
+**Done when:** multi-chapter and shared-asset fixtures retain order, numbering and links; failures are locatable/retryable; the private packaged manual opens successfully; all package artifacts obey access and retention rules.
+
+### 6. Implement DOC and complete DOCX fidelity coverage
+
+- Reuse the isolated LibreOffice conversion infrastructure through the new adapter lifecycle. Validate genuine Word binary input; reject encrypted/macro-bearing files with specific actionable errors, consistent with current policy.
+- DOC pipeline: inspect/render source → normalize a copy to DOCX → check untranslated normalization → translate → produce DOC and candidate DOCX → reopen/render both → report findings.
+- Check normalization before provider charges: sections/page setup, styles, lists, tables, headers/footers, images, text boxes, notes, fields and object presence. Compare structural inventories and baseline rendering; semantic loss blocks translation.
+- DOC remains the primary result. Offer DOCX only as a fidelity-reviewed alternative; ambiguous visual differences require explicit user review. Converting lossy working data back to DOC cannot restore formatting. If neither candidate preserves the document sufficiently, keep it as an unverified draft or fail with the specific limitation.
+- Keep translation-driven reflow distinct from conversion damage. Define fixture-specific expected invariants and review evidence; a successful conversion command or equal page count is insufficient.
+- Audit current DOCX coverage with real manuals. Support Strict Open XML through the same normalization/fidelity gate; preserve/report embedded content the engine cannot translate.
+
+**Done when:** representative DOC/DOCX files open in Microsoft Word without repair, supported formatting/content survives, losses block or require review as specified, and correction/undo refresh the actual selected output format and previews.
+
+### 7. Finish product review and operational behavior
+
+- Use one capability source for upload options, server validation, output selection, experimental status and unavailable-worker explanations. Show detected producer version and intended outputs before translation where inspection permits.
+- Extend the existing source/result/text workspace to job artifacts and revisions. Use native composition PDFs for InDesign review; retain text/download access when preview fails.
+- Record review state and acknowledgments for the exact artifact revision. New corrections invalidate affected review evidence. Draft downloads remain available and visibly marked; ready requires successful required checks and resolved/acknowledged review findings.
+- Provide actionable conversion, font/link, unsupported-feature and worker errors. Preserve useful translation work on export failure; expose retry without another translation charge.
+- Keep optional thumbnail/browser viewers distinct from composition previews. Integrate a browser IDML renderer only after real-file fidelity qualification and actual build/runtime-size measurement; it is not a prerequisite for native PDF review.
+
+**Done when:** browser tests cover capabilities, upload, progress, artifact downloads, review findings, correction/undo, stale revisions, preview failure and worker unavailability. Owners alone can access source, working and result artifacts.
+
+### 8. Certify compatibility and release incrementally
+
+- Build a manifest for every InDesign major release active in the fixed target window, plus the supplied CS6 case. Record producer/build, fixture features, required dependencies, worker version, native-open results, exported IDML and target-desktop reopening results.
+- Cover minor builds where format/features differ or regressions appear. Distinguish tested, unverified and unsupported versions; publish the matrix and limitations. License or installer unavailability leaves a qualification task outstanding.
+- Include mixed styling, RTL/Unicode, expansion, threading, tables, notes, parent pages, anchored objects, generated references, books, missing assets and plug-in-dependent content. Validate unknown structures remain preserved/reported.
+- Run all checks required by `CONTRIBUTING.md`, meaningful worker/conversion integration tests, and native application inspections. CI uses synthetic fixtures and mocked/identity translation; live provider checks require an explicit small budget.
+- Build/run the deployment container, test migrations and persistence across restart, and verify worker connectivity, fonts, limits, HTTPS/session access, storage, retention and backup/restore.
+- Roll out IDML, native InDesign, packaged books, and DOC behind independent capability flags. Keep capability health separate from historical compatibility qualification. Review code and specification compliance again before enabling each production capability.
+
+**Done when:** release claims match the published evidence matrix, all required checks pass, real editable outputs are inspected, and remaining limitations are explicit. A thumbnail, mock worker, synthetic round-trip, or green Office regression suite alone cannot complete this milestone.
+
+## External prerequisites and blocked-work policy
+
+Native acceptance requires a licensed InDesign Server host/service, supported runtime access, licensed fonts, the private manual's dependencies, and historical desktop environments. No native service or historical application access has been established in this checkout.
+
+When a prerequisite is unavailable, record the exact missing dependency and affected gate. Continue the IDML engine, shared lifecycle, DOC work, mocked contracts and offline tests that do not depend on it. Keep native features disabled until real integration passes; never substitute a saved thumbnail or stub response as completion evidence.
+
+## Other backlog retained from the old plan
+
+- Shared phrases and cross-document remembered corrections are not wired into the server.
+- Excel/TMX word-list import remains separate; CSV exists.
+- Personal-provider-key changes are present in the working tree; verify their own status separately rather than marking them complete or discarding them as part of this effort.
+- Recovery-directory cleanup remains deferred. `generated/` is recovery material; consult `docs/adr/0001-merge-base.md` before cleanup.

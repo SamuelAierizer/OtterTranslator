@@ -3,22 +3,23 @@ import type { Issue } from '../types.js';
 import type { Unit } from '../units.js';
 import type { OoxmlPackage } from './ooxml/package.js';
 
-export type FormatId = 'docx' | 'pptx' | 'xlsx';
+export type FormatId = 'docx' | 'pptx' | 'xlsx' | 'idml';
 
 /** A kind of file, as people and programs call it. */
 export interface FormatInfo {
   id: FormatId;
+  experimental?: boolean;
   /** With the dot. */
   extension: string;
   mimeType: string;
   /** Content type of the package's main part. */
-  mainContentType: string;
+  mainContentType?: string;
   /** The program people edit it with: "Word". */
   program: string;
   /** "Word document". */
   name: string;
   /** The renderer's filter for it, and what to tell that filter beside the usual. */
-  pdfFilter: string;
+  pdfFilter?: string;
   pdfOptions?: Record<string, boolean | string>;
 }
 
@@ -48,5 +49,5 @@ export interface OpenedDocument {
 export interface DocumentFormat extends FormatInfo {
   open(buffer: Buffer): OpenedDocument;
   /** Makes a copy of the file ready for the renderer; what comes from outside the file is removed for all formats alike. */
-  prepareForRendering(buffer: Buffer): OoxmlPackage;
+  prepareForRendering?(buffer: Buffer): OoxmlPackage;
 }

@@ -5,7 +5,7 @@ import type { Job } from './types.js';
 
 const ORPHAN_AGE_MS = 24 * 60 * 60 * 1000;
 /** Names of the files kept for a document. */
-const MANAGED = /^[a-f0-9-]{36}(?:-input)?(?:\.(?:docx|pptx|xlsx|paragraphs\.json|report\.json|preview-(?:source|result)\.pdf(?:\.json)?))?(?:\.tmp)?$/;
+const MANAGED = /^[a-f0-9-]{36}(?:-input)?(?:\.(?:docx|pptx|xlsx|idml|paragraphs\.json|report\.json|preview-(?:source|result)\.pdf(?:\.json)?))?(?:\.tmp)?$/;
 
 async function deleteFile(filename: string): Promise<void> {
   try {

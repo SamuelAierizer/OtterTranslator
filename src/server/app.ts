@@ -7,7 +7,7 @@ import { promises as fs, createReadStream, createWriteStream, existsSync } from 
 import { pipeline } from 'stream/promises';
 import path from 'path';
 import { randomUUID } from 'crypto';
-import { FORMATS, formatById, type FormatId } from '../engine/formats/index.js';
+import { availableFormats, formatById, type FormatId } from '../engine/formats/index.js';
 import { initDb, getDb, closeDb } from './db.js';
 import { SqliteQuotaStore } from './quota.js';
 import { JobQueue } from './queue.js';
@@ -149,7 +149,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
     return {
       user: user ? { email: user.email, createdAt: user.created_at, hasPassword: Boolean(user.password_hash), needsCurrentPassword: Boolean(user.password_hash) } : null,
       registration: config.registration, signupCode: Boolean(config.signupCode), emailLinks, demo: config.demo, preview: config.preview,
-      formats: FORMATS.map(({ id, extension, name, program }) => ({ id, extension, name, program })),
+      formats: availableFormats(config.experimentalIdml).map(({ id, extension, name, program, experimental }) => ({ id, extension, name, program, experimental })),
       limits: { maxUploadBytes: config.maxUploadBytes, uploadsPerDay: config.uploadsPerDay, activeJobs: config.activeJobsPerUser, retentionDays: config.retentionDays },
     };
   });
@@ -249,7 +249,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
         if (!chosen.every((item) => mine.has(item))) throw new Error('One of the word lists was not found.');
       }
       const buffer = await fs.readFile(temporary);
-      const format = validateUpload(buffer, name);
+      const format = validateUpload(buffer, name, config.experimentalIdml);
       const filename = `${id}-input${format.extension}`;
       input = path.join(config.outputDir, filename);
       await fs.rename(temporary, input);
@@ -292,6 +292,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   });
   app.post<ById>('/api/jobs/:id/retry', async (req) => {
     const job = await own(req, await need(req));
+    if (!availableFormats(config.experimentalIdml).some(format => format.id === job.format)) throw new WorkspaceError(400, 'Experimental IDML translation is disabled on this server.');
     if (!['failed', 'blocked', 'quota_exhausted'].includes(job.status)) throw new WorkspaceError(409, 'Only a document that failed can be tried again.');
     await getDb().run("UPDATE jobs SET status='queued', stage='queued', progress=0, error_message=NULL, completed_at=NULL WHERE id=?", [job.id]);
     jobQueue.notify();
@@ -300,6 +301,7 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   app.post<ById & { Body: { glossaries?: unknown } }>('/api/jobs/:id/again', async (req, reply) => {
     const user = await need(req);
     const job = await own(req, user);
+    if (!availableFormats(config.experimentalIdml).some(format => format.id === job.format)) throw new WorkspaceError(400, 'Experimental IDML translation is disabled on this server.');
     const mine = new Set((await listGlossaries(user.id)).map((glossary) => glossary.id));
     const given = req.body?.glossaries;
     if (given !== undefined && (!Array.isArray(given) || !given.every((item) => typeof item === 'string' && mine.has(item)))) throw new WorkspaceError(400, 'One of the word lists was not found.');

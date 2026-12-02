@@ -1,6 +1,7 @@
 /** Cached, owner-protected previews. One conversion runs at a time across the server. */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { formatById } from '../engine/formats/index.js';
 import { getDb } from './db.js';
 import type { Config } from './config.js';
 import type { Job } from './types.js';
@@ -22,7 +23,7 @@ export class Previews {
   constructor(private config: Config, private render: PreviewRenderer | null) {}
 
   async status(job: Job, request = false) {
-    if (!this.render) return { available: false, source: 'none', result: 'none', updating: false, version: 0 };
+    if (!this.render || !formatById(job.format).pdfFilter) return { available: false, source: 'none', result: 'none', updating: false, version: 0 };
     for (const [key, task] of this.tasks) {
       if (task.state !== 'rendering' && task.expires <= Date.now()) this.tasks.delete(key);
     }

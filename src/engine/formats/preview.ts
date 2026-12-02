@@ -12,7 +12,9 @@ function removeForeignRelationships(dom: Document): boolean {
 }
 
 export function preparePreview(buffer: Buffer): Buffer {
-  const file = detectFormat(buffer).prepareForRendering(buffer);
+  const format = detectFormat(buffer);
+  if (!format.prepareForRendering) throw new Error(`Preview rendering is unavailable for ${format.name}.`);
+  const file = format.prepareForRendering(buffer);
   for (const part of file.partNames().filter((name) => /\.rels$/.test(name))) {
     const dom = file.readOptional(part);
     // What cannot be read cannot be cleaned, so it must not reach the renderer.

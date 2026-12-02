@@ -1,4 +1,6 @@
 /** Every kind of file that can be translated. A new one is a folder here and a line in the list. */
+import { idml } from './idml/index.js';
+import { IdmlPackage } from './idml/package.js';
 import { docx } from './docx/index.js';
 import { pptx } from './pptx/index.js';
 import { xlsx } from './xlsx/index.js';
@@ -7,7 +9,7 @@ import { OoxmlPackage } from './ooxml/package.js';
 
 export type { DocumentFormat, FormatId, FormatInfo, OpenedDocument } from './format.js';
 
-export const FORMATS: readonly DocumentFormat[] = [docx, pptx, xlsx];
+export const FORMATS: readonly DocumentFormat[] = [docx, pptx, xlsx, idml];
 
 export const formatById = (id: string): DocumentFormat => {
   const format = FORMATS.find((item) => item.id === id);
@@ -20,6 +22,7 @@ export const formatOfName = (name: string): DocumentFormat | null => FORMATS.fin
 
 /** The format a file really has, or null when it has none of them or cannot be read. */
 export function knownFormat(buffer: Buffer): DocumentFormat | null {
+  try { new IdmlPackage(buffer); return idml; } catch { /* Try Office formats next. */ }
   try {
     const type = new OoxmlPackage(buffer, FORMATS[0], {}, '').mainContentType();
     return FORMATS.find(({ mainContentType }) => mainContentType === type) ?? null;
@@ -30,3 +33,6 @@ export function knownFormat(buffer: Buffer): DocumentFormat | null {
 export const detectFormat = (buffer: Buffer): DocumentFormat => knownFormat(buffer) ?? FORMATS[0];
 
 export const openDocument = (buffer: Buffer, format: FormatId = detectFormat(buffer).id): OpenedDocument => formatById(format).open(buffer);
+
+/** Submission capabilities; detection and existing document access stay independent. */
+export const availableFormats = (experimentalIdml = process.env.EXPERIMENTAL_IDML === 'true'): readonly DocumentFormat[] => FORMATS.filter((format) => !format.experimental || experimentalIdml);
