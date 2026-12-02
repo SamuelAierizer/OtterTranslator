@@ -55,4 +55,6 @@ Log only operation/job IDs, exact engine/build, duration, fixed failure codes an
 
 ## Acceptance still blocked
 
+Offline preparation now includes a [metadata comparator and synthetic evidence example](indesign-qualification.md). It checks inventory/dependency differences, findings and revision-bound evidence records without executing native operations. Its qualification output is always unverified. It cannot supply any of the native acceptance evidence below. The operator reconfirmed unavailable prerequisites on 2026-12-02; no exact installed build/SDK, authenticated service, licensed dependencies or desktop reopening environment has been supplied.
+
 Real manual inspect/normalize/compose, repair-free desktop opening, useful actual page/frame mappings and composition PDFs, native script/API correctness, font/link/plugin inventory, generated-reference refresh, host resource enforcement, disabled automation/network access and real engine timeout/crash/cancellation/retry remain untested. No native capability can be enabled based on synthetic tests, saved thumbnails or health alone. Use synthetic documents/offline providers first. Private-manual execution needs explicit authorization; paid translation and Milestone 4 work are not authorized by this milestone's offline implementation.
