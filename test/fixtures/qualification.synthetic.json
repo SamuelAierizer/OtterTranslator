@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "corpus": "synthetic-manual",
+  "provenance": "synthetic",
+  "sourceHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "engineVersion": "synthetic-21.6",
+  "engineBuild": "fixture-only",
+  "baseline": {
+    "operationId": "operation-0",
+    "revision": 0,
+    "sourceHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "engineVersion": "synthetic-21.6",
+    "engineBuild": "fixture-only",
+    "inventory": [
+      {
+        "category": "stories",
+        "coverage": "supported",
+        "ids": [
+          "story"
+        ],
+        "evidence": "inventory-stories"
+      },
+      {
+        "category": "paragraphs",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-paragraphs"
+      },
+      {
+        "category": "styles",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-styles"
+      },
+      {
+        "category": "frames",
+        "coverage": "supported",
+        "ids": [
+          "frame"
+        ],
+        "evidence": "inventory-frames"
+      },
+      {
+        "category": "tables",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-tables"
+      },
+      {
+        "category": "cells",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-cells"
+      },
+      {
+        "category": "notes",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-notes"
+      },
+      {
+        "category": "anchoredObjects",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-anchoredObjects"
+      },
+      {
+        "category": "artwork",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-artwork"
+      }
+    ],
+    "dependencies": [],
+    "dependencyEvidence": "dependencies-empty",
+    "findings": [],
+    "mappings": [
+      {
+        "story": "story",
+        "frame": "frame",
+        "page": "1"
+      }
+    ],
+    "artifacts": [
+      {
+        "kind": "indd",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "kind": "idml",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "kind": "sourcePdf",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "kind": "resultPdf",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "result": {
+    "operationId": "operation-1",
+    "revision": 1,
+    "sourceHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "engineVersion": "synthetic-21.6",
+    "engineBuild": "fixture-only",
+    "inventory": [
+      {
+        "category": "stories",
+        "coverage": "supported",
+        "ids": [
+          "story"
+        ],
+        "evidence": "inventory-stories"
+      },
+      {
+        "category": "paragraphs",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-paragraphs"
+      },
+      {
+        "category": "styles",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-styles"
+      },
+      {
+        "category": "frames",
+        "coverage": "supported",
+        "ids": [
+          "frame"
+        ],
+        "evidence": "inventory-frames"
+      },
+      {
+        "category": "tables",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-tables"
+      },
+      {
+        "category": "cells",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-cells"
+      },
+      {
+        "category": "notes",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-notes"
+      },
+      {
+        "category": "anchoredObjects",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-anchoredObjects"
+      },
+      {
+        "category": "artwork",
+        "coverage": "supported",
+        "ids": [],
+        "evidence": "inventory-artwork"
+      }
+    ],
+    "dependencies": [],
+    "dependencyEvidence": "dependencies-empty",
+    "findings": [],
+    "mappings": [
+      {
+        "story": "story",
+        "frame": "frame",
+        "page": "1"
+      }
+    ],
+    "artifacts": [
+      {
+        "kind": "indd",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "kind": "idml",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "kind": "sourcePdf",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      {
+        "kind": "resultPdf",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ]
+  },
+  "gates": [
+    {
+      "name": "identityRoundTrip",
+      "status": "recorded",
+      "revision": 0,
+      "evidence": "evidence-identityRoundTrip",
+      "artifacts": [
+        {
+          "kind": "indd",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "idml",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "sourcePdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "resultPdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    {
+      "name": "compositionPdfs",
+      "status": "recorded",
+      "revision": 1,
+      "evidence": "evidence-compositionPdfs",
+      "artifacts": [
+        {
+          "kind": "indd",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "idml",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "sourcePdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "resultPdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    {
+      "name": "desktopReopening",
+      "status": "recorded",
+      "revision": 1,
+      "evidence": "evidence-desktopReopening",
+      "artifacts": [
+        {
+          "kind": "indd",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "idml",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "sourcePdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "resultPdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    {
+      "name": "representativePages",
+      "status": "recorded",
+      "revision": 1,
+      "evidence": "evidence-representativePages",
+      "artifacts": [
+        {
+          "kind": "indd",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "idml",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "sourcePdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "resultPdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    {
+      "name": "representativeTranslation",
+      "status": "recorded",
+      "revision": 1,
+      "evidence": "evidence-representativeTranslation",
+      "artifacts": [
+        {
+          "kind": "indd",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "idml",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "sourcePdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "resultPdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    {
+      "name": "correction",
+      "status": "recorded",
+      "revision": 2,
+      "evidence": "evidence-correction",
+      "artifacts": [
+        {
+          "kind": "indd",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "idml",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "sourcePdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "resultPdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    },
+    {
+      "name": "undo",
+      "status": "recorded",
+      "revision": 3,
+      "evidence": "evidence-undo",
+      "artifacts": [
+        {
+          "kind": "indd",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "idml",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "sourcePdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        {
+          "kind": "resultPdf",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ]
+    }
+  ]
+}
