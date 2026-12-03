@@ -53,6 +53,18 @@ Stopped after P1. P2 needs separately authorized user-exported IDML and legitima
 
 **Acceptance:** an authorized real manual's identity copy opens without repair; representative translated content and correction/undo copies survive reopening; every expected editable-text category is accounted for; layout findings and remaining limitations are actionable. Store approved metadata only. If export/operator access or budget is missing, record that exact P2 gate and stop; P1 remains independently usable as an experimental workflow.
 
+### P2 prerequisite checkpoint — 2026-12-03
+
+**Blocked at the authorized real-IDML-export gate.** The user confirmed that an export is not available yet and that a legitimate desktop InDesign operator is available. The operator's actual version/build and completeness of the required fonts/assets/plug-ins remain unrecorded and unverified.
+
+- Resume only after the user supplies a real IDML export at an exact path outside version control and explicitly authorizes reading and offline processing that export. This does not authorize access to JLTC_2017 or any other private documents.
+- Preserve originals byte-for-byte; keep private inputs and generated outputs outside version control. Start with an offline identity round-trip to a distinctly named copy, record actual source/output hashes, and obtain desktop reopening and layout/content findings before proceeding.
+- Live translation requires separate explicit provider/character or cost-budget authorization; none has been supplied. Subsequent translated, correction and undo copies require desktop reopening, with actual revisions, hashes, desktop version/build, findings and limitations recorded without private content.
+
+No private documents were accessed, no copies were generated, no desktop fidelity evidence was established, and no live provider credits were spent. P1 remains committed at `0d43453`. IDML remains experimental/default-disabled; native features remain disabled. No deferred native/book/DOC work began, and no application behavior changed.
+
+Validation for this documentation-only checkpoint: `git diff --check` and staged-diff inspection. Application and browser checks were not rerun because no code changed. Stop at this gate pending the authorized export.
+
 ### P3. Release the verified IDML-copy workflow incrementally
 
 - Publish the tested desktop/export versions and limitations. Broad 2016–2026 compatibility and CS6 remain qualification targets, not claims or prerequisites for a narrowly described experimental release. Mark untested versions unverified.
