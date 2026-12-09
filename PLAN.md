@@ -11,6 +11,10 @@ This delivery decision supersedes the earlier requirement to finish native Miles
 3. **P1 is implemented; see its evidence checkpoint below. Stop here for this delivery.** P2 requires separately authorized user-exported IDML and desktop operator access. Do not begin private-document processing or deferred native/book/DOC work.
 4. After each phase, update this file with implemented behavior, checks actually run, unresolved limitations, and the next step. Commit phase-owned changes separately. Keep IDML experimental/default-disabled until the explicit P3 rollout decision; native capabilities remain disabled independently.
 
+## Live Microsoft Translator checkpoint — 2026-12-09
+
+The first live provider calls ran with a Microsoft key in the gitignored `.env`. Plain-text mode lost formatting markers in 3 of 8 diagnostic sentences (F-23); paragraphs with markers now travel in HTML mode, and the diagnostic accepts 8 of 8. Pandoc-generated Romanian DOCX/PPTX files and a hand-built XLSX were translated ro → hu through the CLI. Headings, bold runs, the hyperlink, the footnote, tables, the speaker note, shared/rich/inline cell strings, the formula and the sheet names all came back translated, with structure intact. One cosmetic issue is open (F-24). About 3,900 of the 2,000,000 monthly F0 characters were used: 3,591 in the local ledger plus a 298-character direct API probe. Opening the outputs in Word, Excel and PowerPoint/Keynote is still a manual check. Headers/footers, text boxes and real customer documents were not part of this run.
+
 ## Active delivery plan — no Adobe runtime on our server
 
 ### P1. Deliver a safe, usable translated-IDML-copy workflow — implemented

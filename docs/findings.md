@@ -25,7 +25,9 @@ the paragraph failed tag validation and was written back untranslated, which is 
 
 ## Open
 
-None.
+### F-24 A space can appear before punctuation after a hyperlink — Low
+*Found 2026-12-09 · Reproduced live · Provider behaviour*
+Romanian `vizitați [link] sau scrieți-ne` became Hungarian `látogasson el [link] , vagy írjon nekünk.`: Microsoft kept the source space after the link and then added a comma. The link and its text are intact. A fix would have to respect languages that do put a space before some punctuation (French `;:!?`).
 
 ## Fixed after the first live provider check — 2026-12-09
 
