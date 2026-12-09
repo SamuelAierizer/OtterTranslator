@@ -3,7 +3,7 @@
 This records the pre-merge DOCX application. Its test counts and implementation descriptions are historical; see README.md and PLAN.md for the current three-format application.
 
 Imported from Taiga's sandbox on 2026-11-13 and integrated into the main project.
-All 22 findings are fixed. The descriptions below retain the original reproduction evidence;
+All 23 findings are fixed. The descriptions below retain the original reproduction evidence;
 each newly resolved finding names its fix and regression coverage. Provider tests use stubbed
 HTTP responses and do not spend API credits. Live provider quality and account entitlements
 remain external checks, not prerequisites for these regression fixes.
@@ -26,6 +26,14 @@ the paragraph failed tag validation and was written back untranslated, which is 
 ## Open
 
 None.
+
+## Fixed after the first live provider check — 2026-12-09
+
+### F-23 Microsoft dropped formatting markers in plain-text mode — Medium
+**Fixed 2026-12-09.** Paragraphs that contain markers, tabs or `&`/`<`/`>` are sent with `textType=html`, with markers as inline tags whose names avoid real HTML elements (`[hN]` travels as `<kN>`, because `<h1>` is a heading and split the sentence). Plain paragraphs stay in plain mode, where Microsoft still returns sentence lengths. Regression: `test/backend.markup.test.ts`.
+
+*Found 2026-12-09 · Reproduced live · Pre-existing*
+The first live `npm run check:provider -- --full` (hu → ro) accepted only 5 of 8 marked sentences: Microsoft returned `[f1] să semnați` without its closer and emptied `[h1][f1] [/f1][/h1]`. Tag validation then kept those paragraphs in the source language, so nothing was corrupted, but the paragraphs went untranslated. After the fix, 8 of 8 are accepted. A mixed live batch kept the sentence lengths, markers, the tab and `&`.
 
 ## Fixed in the backlog follow-up — 2026-11-13
 

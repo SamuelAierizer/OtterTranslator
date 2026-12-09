@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pin older dependency releases that have no known advisories.
 
 ### Fixed
+- Send Microsoft Translator paragraphs that carry formatting markers in HTML mode; plain-text mode dropped or emptied markers live, leaving those paragraphs untranslated.
 - Resolve all remaining engine backlog findings: preserve note references, text boxes, content controls, field instructions, symbols, tabs and literal tag text.
 - Send raw plain text to providers, repair spaced markers and restore source whitespace around breaks.
 - Batch provider requests, split only between complete tags/Unicode characters, retry transient rate limits and pace Azure by characters in a sliding window.
