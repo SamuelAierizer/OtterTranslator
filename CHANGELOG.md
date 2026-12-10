@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pin older dependency releases that have no known advisories.
 
 ### Fixed
+- Recognise prescribed words with grammatical endings (`egyházközségnek`, `parohiei`), so inflected translations are no longer reported as missing terms.
 - Send Google Cloud fallback paragraphs that carry formatting markers in HTML mode as well, like Microsoft.
 - Send Microsoft Translator paragraphs that carry formatting markers in HTML mode; plain-text mode dropped or emptied markers live, leaving those paragraphs untranslated.
 - Resolve all remaining engine backlog findings: preserve note references, text boxes, content controls, field instructions, symbols, tabs and literal tag text.

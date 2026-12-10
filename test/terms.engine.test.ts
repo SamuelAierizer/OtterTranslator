@@ -43,3 +43,20 @@ test('words reach the translator and wrong translations are replaced in the docu
   assert.match(new AdmZip(output).readAsText('word/document.xml'), /lume/);
   assert.doesNotMatch(new AdmZip(output).readAsText('word/document.xml'), /tablă/);
 });
+
+test('terms are recognised with grammatical endings in the source and the translation', () => {
+  const list = new TermList([
+    { source: 'egyházközség', target: 'parohia' },
+    { source: 'gondnok', target: 'curatorul' },
+    { source: 'Szent István', target: 'Sfântul Ștefan' },
+    { source: 'kép', target: 'imagine' },
+  ]);
+  assert.deepEqual(list.present('Az egyházközségnek új gondnoka van.').map((term) => term.source), ['egyházközség', 'gondnok']);
+  assert.deepEqual(list.present('Szent Istvánnak'), [list.present('Szent István')[0]]);
+  assert.deepEqual(list.present('A képek'), [], 'short words match exactly');
+  assert.deepEqual(list.missing('Az egyházközség jelentése', 'Raportul anual al parohiei'), []);
+  assert.deepEqual(list.missing('A gondnok aláír', 'Curatorului îi revine'), []);
+  assert.deepEqual(list.missing('Az egyházközség jelentése', 'Raportul anual al comunității').map((term) => term.target), ['parohia']);
+  assert.deepEqual(list.missing('Szent István napja', 'Ziua Sfântului Ștefan'), []);
+  assert.equal(list.annotate('Az egyházközségnek'), 'Az egyházközségnek', 'only exact words are sent to the provider');
+});
