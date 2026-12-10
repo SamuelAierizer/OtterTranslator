@@ -78,39 +78,19 @@ export async function removeTerm(userId: string, id: string): Promise<void> {
   await getDb().run('DELETE FROM terms WHERE id=?', [id]);
 }
 
-/** Splits a line of a table that is separated by commas, semicolons or tabs, with quotes where a value has the separator. */
-function splitLine(line: string, separator: string): string[] {
-  const cells: string[] = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (quoted) {
-      if (char === '"' && line[i + 1] === '"') { cell += '"'; i++; } else if (char === '"') quoted = false; else cell += char;
-    } else if (char === '"') quoted = true;
-    else if (char === separator) { cells.push(cell); cell = ''; } else cell += char;
+import { isTmx, parseTable, parseTmx, parseWorkbook, WordTableError, type ImportedTerm } from './word-tables.js';
+
+export { parseTable };
+
+/** Imports a CSV/TSV table, a TMX file (sent as text) or an Excel workbook. */
+export async function importTable(userId: string, glossaryId: string, input: { table?: string; workbook?: Buffer }): Promise<{ added: number; skipped: number }> {
+  const list = await owned(userId, glossaryId);
+  let rows: ImportedTerm[];
+  try {
+    rows = input.workbook ? parseWorkbook(input.workbook) : isTmx(input.table ?? '') ? parseTmx(input.table ?? '', list.from_lang, list.to_lang) : parseTable(input.table ?? '');
+  } catch (error) {
+    throw new KnowledgeError(400, error instanceof WordTableError ? error.message : 'This file cannot be read as a word list.');
   }
-  cells.push(cell);
-  return cells.map((value) => value.trim());
-}
-
-/** Reads a table: word, translation, and optionally wrong translations (separated by `|`) and a note. */
-export function parseTable(text: string): Array<{ source: string; target: string; wrong: string[]; note: string }> {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((line) => line.trim());
-  if (!lines.length) return [];
-  const separator = [',', ';', '\t'].map((candidate) => [candidate, lines[0].split(candidate).length] as const).sort((a, b) => b[1] - a[1])[0][0];
-  const rows = lines.map((line) => splitLine(line, separator));
-  const header = rows[0].map((cell) => cell.toLowerCase());
-  const named = header.includes('source') && header.includes('target');
-  const column = (name: string, fallback: number): number => (named ? header.indexOf(name) : fallback);
-  const [source, target, wrong, note] = [column('source', 0), column('target', 1), column('wrong', 2), column('note', 3)];
-  return rows.slice(named ? 1 : 0).flatMap((row) => (row[source] && row[target] ? [{
-    source: row[source], target: row[target], wrong: wrong >= 0 && row[wrong] ? row[wrong].split('|').map((item) => item.trim()).filter(Boolean) : [], note: note >= 0 ? row[note] ?? '' : '',
-  }] : []));
-}
-
-export async function importTable(userId: string, glossaryId: string, text: string): Promise<{ added: number; skipped: number }> {
-  const rows = parseTable(text);
   if (!rows.length) throw new KnowledgeError(400, 'No words were found. Use one line for each word: the word, then its translation.');
   let added = 0;
   for (const row of rows.slice(0, 20000)) {

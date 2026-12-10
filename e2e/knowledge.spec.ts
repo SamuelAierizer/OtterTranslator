@@ -1,3 +1,4 @@
+import AdmZip from 'adm-zip';
 import { test, expect, type Page } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 
@@ -44,9 +45,16 @@ test('word lists guide first use and support adding, editing, searching, importi
   await page.getByRole('button', { name: 'Clear search' }).click();
   await page.getByRole('button', { name: 'Import', exact: true }).click();
   await shoot(page, '03-import');
-  await page.getByLabel('CSV or text table').setInputFiles({ name: 'terms.csv', mimeType: 'text/csv', buffer: Buffer.from('source,target\ngondnok,curator\n') });
+  await page.getByLabel('Word list file').setInputFiles({ name: 'terms.csv', mimeType: 'text/csv', buffer: Buffer.from('source,target\ngondnok,curator\n') });
   await page.getByRole('button', { name: 'Import terms', exact: true }).click();
   await expect(terms.getByRole('listitem')).toHaveCount(2);
+  const workbook = new AdmZip();
+  workbook.addFile('xl/workbook.xml', Buffer.from('<workbook><sheets><sheet name="A"/></sheets></workbook>'));
+  workbook.addFile('xl/worksheets/sheet1.xml', Buffer.from('<worksheet><sheetData><row><c t="inlineStr"><is><t>elnök</t></is></c><c t="inlineStr"><is><t>președinte</t></is></c></row></sheetData></worksheet>'));
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
+  await page.getByLabel('Word list file').setInputFiles({ name: 'terms.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbook.toBuffer() });
+  await page.getByRole('button', { name: 'Import terms', exact: true }).click();
+  await expect(terms.getByRole('listitem')).toHaveCount(3);
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Export Annual reports' }).click();
   expect((await download).suggestedFilename()).toBe('words.csv');
@@ -58,7 +66,7 @@ test('word lists guide first use and support adding, editing, searching, importi
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'Remove gondnok', exact: true }).click();
   await page.getByRole('button', { name: 'Remove term', exact: true }).click();
-  await expect(terms.getByRole('listitem')).toHaveCount(1);
+  await expect(terms.getByRole('listitem')).toHaveCount(2);
   await page.getByRole('button', { name: 'Delete this list' }).click();
   await page.getByRole('button', { name: 'Delete list', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Create your first word list' })).toBeVisible();

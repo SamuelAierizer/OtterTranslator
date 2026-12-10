@@ -74,7 +74,7 @@ Browser tests use an isolated demo server and spend no provider credits. An exis
 
 ## Current scope
 
-Shared phrases across people and Excel/TMX word-list import are unfinished. CSV word-list import/export is available. The `generated/` directory is recovery material, excluded from deployment. [PLAN.md](PLAN.md) tracks remaining release work.
+Shared phrases across people are unfinished. Word lists import from CSV/TSV, Excel (first sheet) and TMX (entries in the list's two languages), and export as CSV. The `generated/` directory is recovery material, excluded from deployment. [PLAN.md](PLAN.md) tracks remaining release work.
 
 Realistic files still need to be opened and inspected in Word, PowerPoint and Excel. Automated synthetic round-trips do not establish Office compatibility for every document. A tiny Microsoft smoke check verifies credentials and basic translation, not document fidelity.
 

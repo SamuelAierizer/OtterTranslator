@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Leave break-only paragraphs out of provider requests.
 
 ### Added
+- Import word lists from Excel workbooks (first sheet) and TMX files (entries in the list's two languages, inline codes dropped).
 - Remember a correction for future documents: an opt-in checkbox when saving, a list under Knowledge to remove them, and reuse before any provider call.
 - Regression and deterministic property tests for paragraph fidelity, tag structure and batch alignment.
 - [Translation engine findings](docs/findings.md), imported from Taiga's sandbox with open issues preserved.

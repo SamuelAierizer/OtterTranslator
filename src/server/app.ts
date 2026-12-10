@@ -474,9 +474,13 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   app.get('/api/remembered', async (req) => listRemembered((await need(req)).id));
   app.delete<ById>('/api/remembered/:id', async (req) => { await removeRemembered((await need(req)).id, req.params.id); return { status: 'ok' }; });
   app.delete<ById>('/api/terms/:id', async (req) => { await removeTerm((await need(req)).id, req.params.id); return { status: 'ok' }; });
-  app.post<ById & { Body: { table?: unknown } }>('/api/glossaries/:id/import', { bodyLimit: 6 * 1024 * 1024 }, async (req) => {
-    if (typeof req.body?.table !== 'string' || req.body.table.length > 5 * 1024 * 1024) throw new KnowledgeError(400, 'Choose a table of words to import.');
-    return importTable((await need(req)).id, req.params.id, req.body.table);
+  app.post<ById & { Body: { table?: unknown; workbook?: unknown } }>('/api/glossaries/:id/import', { bodyLimit: 7 * 1024 * 1024 }, async (req) => {
+    const { table, workbook } = req.body ?? {};
+    if (typeof workbook === 'string' && workbook.length <= 6 * 1024 * 1024 && /^[A-Za-z0-9+/]*={0,2}$/.test(workbook)) {
+      return importTable((await need(req)).id, req.params.id, { workbook: Buffer.from(workbook, 'base64') });
+    }
+    if (typeof table !== 'string' || table.length > 5 * 1024 * 1024) throw new KnowledgeError(400, 'Choose a table of words to import.');
+    return importTable((await need(req)).id, req.params.id, { table });
   });
   app.get<ById>('/api/glossaries/:id/export', async (req, reply) =>
     reply.type('text/csv; charset=utf-8').header('Content-Disposition', 'attachment; filename="words.csv"').send(await exportTable((await need(req)).id, req.params.id)));
