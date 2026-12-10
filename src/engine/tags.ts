@@ -127,7 +127,11 @@ export function stripTags(text: string): string {
 export function normalizeTranslation(source: string, translated: string): string {
   const spaces = [...source.matchAll(/([^\S\r\n]*)\[br\/\]([^\S\r\n]*)/g)];
   let i = 0;
-  return cleanTranslatedBrackets(translated).replace(/[^\S\r\n]*\[br\/\][^\S\r\n]*/g, () => {
+  // Providers keep the source's space after a link or format run and then add a comma or full stop
+  // behind it. Only these marks: French puts a space before ; : ! and ?.
+  const cleaned = cleanTranslatedBrackets(translated).replace(/(\[\/[fh]\d+\])[^\S\r\n]+([,.])/g,
+    (match, closer: string, mark: string) => (source.includes(match) ? match : closer + mark));
+  return cleaned.replace(/[^\S\r\n]*\[br\/\][^\S\r\n]*/g, () => {
     const original = spaces[i++];
     return (original?.[1] ?? '') + '[br/]' + (original?.[2] ?? '');
   });

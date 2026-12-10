@@ -50,3 +50,10 @@ test('Google sends marked paragraphs as HTML and plain ones as text', async () =
     assert.deepEqual(formats, ['text', 'html']);
   } finally { globalThis.fetch = saved; }
 });
+
+test('F-24 a space the provider left before a comma after a closing marker is removed', async () => {
+  const { normalizeTranslation } = await import('../src/engine/tags.ts');
+  assert.equal(normalizeTranslation('vizitați [h1]pagina[/h1] sau', 'látogasson el [h1]oldalra[/h1] , vagy'), 'látogasson el [h1]oldalra[/h1], vagy');
+  assert.equal(normalizeTranslation('a [f1]b[/f1] .', 'x [f1]y[/f1] .'), 'x [f1]y[/f1] .', 'kept when the source has it');
+  assert.equal(normalizeTranslation('voir [f1]ici[/f1] !', 'voir [f1]ici[/f1] !'), 'voir [f1]ici[/f1] !');
+});

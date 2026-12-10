@@ -3,7 +3,7 @@
 This records the pre-merge DOCX application. Its test counts and implementation descriptions are historical; see README.md and PLAN.md for the current three-format application.
 
 Imported from Taiga's sandbox on 2026-11-13 and integrated into the main project.
-All 23 findings are fixed. The descriptions below retain the original reproduction evidence;
+All 24 findings are fixed. The descriptions below retain the original reproduction evidence;
 each newly resolved finding names its fix and regression coverage. Provider tests use stubbed
 HTTP responses and do not spend API credits. Live provider quality and account entitlements
 remain external checks, not prerequisites for these regression fixes.
@@ -25,11 +25,15 @@ the paragraph failed tag validation and was written back untranslated, which is 
 
 ## Open
 
-### F-24 A space can appear before punctuation after a hyperlink — Low
-*Found 2026-12-09 · Reproduced live · Provider behaviour*
-Romanian `vizitați [link] sau scrieți-ne` became Hungarian `látogasson el [link] , vagy írjon nekünk.`: Microsoft kept the source space after the link and then added a comma. The link and its text are intact. A fix would have to respect languages that do put a space before some punctuation (French `;:!?`).
+None.
 
 ## Fixed after the first live provider check — 2026-12-09
+
+### F-24 A space can appear before punctuation after a hyperlink — Low
+**Fixed 2026-12-10.** `normalizeTranslation` removes the space between a closing marker and a following comma or full stop unless the source has the same sequence. Other marks are left alone. Regression: `test/backend.markup.test.ts` (F-24).
+
+*Found 2026-12-09 · Reproduced live · Provider behaviour*
+Romanian `vizitați [link] sau scrieți-ne` became Hungarian `látogasson el [link] , vagy írjon nekünk.`: Microsoft kept the source space after the link and then added a comma. The link and its text are intact. A fix would have to respect languages that do put a space before some punctuation (French `;:!?`).
 
 ### F-23 Microsoft dropped formatting markers in plain-text mode — Medium
 **Fixed 2026-12-09.** Paragraphs that contain markers, tabs or `&`/`<`/`>` are sent with `textType=html`, with markers as inline tags whose names avoid real HTML elements (`[hN]` travels as `<kN>`, because `<h1>` is a heading and split the sentence). Plain paragraphs stay in plain mode, where Microsoft still returns sentence lengths. Regression: `test/backend.markup.test.ts`.
