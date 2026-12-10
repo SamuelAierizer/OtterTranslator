@@ -24,7 +24,7 @@ import { Workspace, WorkspaceError, filesOf } from './workspace.js';
 import { usageOf } from './usage.js';
 import { currentMonth } from '../engine/quota.js';
 import { MS_MONTHLY_CHAR_LIMIT } from '../engine/backends/ms-translator.js';
-import { KnowledgeError, addTerm, createGlossary, exportTable, importTable, listGlossaries, removeGlossary, removeTerm, termsOf } from './knowledge.js';
+import { KnowledgeError, addTerm, createGlossary, exportTable, importTable, listGlossaries, listRemembered, removeGlossary, removeRemembered, removeTerm, termsOf } from './knowledge.js';
 import { formatCapabilities } from '../engine/formats/index.js';
 import { LifecycleError, type LifecycleAdapter } from './lifecycle.js';
 import { Previews } from './preview.js';
@@ -410,8 +410,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   });
   type Paragraph = ById & { Params: { id: string; position: string } };
   app.get<Paragraph>('/api/jobs/:id/paragraphs/:position', async (req) => workspace.opened(await own(req, await need(req)), Number(req.params.position)));
-  app.put<Paragraph & { Body: { segments?: Array<string | null>; everywhere?: boolean } }>('/api/jobs/:id/paragraphs/:position', async (req) =>
-    workspace.correct(await own(req, await need(req)), Number(req.params.position), req.body?.segments as Array<string | null>, req.body?.everywhere === true, (req.body as { revision?: unknown })?.revision));
+  app.put<Paragraph & { Body: { segments?: Array<string | null>; everywhere?: boolean; remember?: boolean } }>('/api/jobs/:id/paragraphs/:position', async (req) =>
+    workspace.correct(await own(req, await need(req)), Number(req.params.position), req.body?.segments as Array<string | null>, req.body?.everywhere === true, (req.body as { revision?: unknown })?.revision, req.body?.remember === true));
   app.delete<Paragraph & { Body: { revision?: unknown } }>('/api/jobs/:id/paragraphs/:position/edit', async (req) => workspace.undo(await own(req, await need(req)), Number(req.params.position), req.body?.revision));
   app.get<ById>('/api/jobs/:id/preview', async (req) => previews.status(await own(req, await need(req))));
   app.post<ById>('/api/jobs/:id/preview', async (req) => previews.status(await own(req, await need(req)), true));
@@ -471,6 +471,8 @@ export async function buildServer(options: ServerOptions = {}): Promise<OtterSer
   app.delete<ById>('/api/glossaries/:id', async (req) => { await removeGlossary((await need(req)).id, req.params.id); return { status: 'ok' }; });
   app.get<ById>('/api/glossaries/:id/terms', async (req) => termsOf((await need(req)).id, req.params.id));
   app.post<ById & { Body: Record<string, unknown> }>('/api/glossaries/:id/terms', async (req, reply) => reply.code(201).send(await addTerm((await need(req)).id, req.params.id, req.body ?? {})));
+  app.get('/api/remembered', async (req) => listRemembered((await need(req)).id));
+  app.delete<ById>('/api/remembered/:id', async (req) => { await removeRemembered((await need(req)).id, req.params.id); return { status: 'ok' }; });
   app.delete<ById>('/api/terms/:id', async (req) => { await removeTerm((await need(req)).id, req.params.id); return { status: 'ok' }; });
   app.post<ById & { Body: { table?: unknown } }>('/api/glossaries/:id/import', { bodyLimit: 6 * 1024 * 1024 }, async (req) => {
     if (typeof req.body?.table !== 'string' || req.body.table.length > 5 * 1024 * 1024) throw new KnowledgeError(400, 'Choose a table of words to import.');

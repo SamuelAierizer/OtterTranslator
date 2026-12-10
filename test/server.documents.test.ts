@@ -151,6 +151,39 @@ test('a correction is written into the file and can be taken back', async () => 
   } finally { await server.close(); }
 });
 
+test('a remembered correction is used in the next document and can be forgotten', async () => {
+  const server = await startServer();
+  try {
+    const cookie = await signUp(server);
+    const first = json(await upload(server, cookie, makeDocx())).id;
+    await finished(server, cookie, first);
+    const url = `/api/jobs/${first}/paragraphs/1`;
+    const opened = json(await server.app.inject({ url, headers: { cookie } }));
+    const corrected = opened.segments[0].source.replace('Hello', 'Greetings');
+    const plainSave = await server.app.inject({ method: 'PUT', url, headers: { cookie }, payload: { segments: [corrected] } });
+    assert.equal(plainSave.statusCode, 200, plainSave.body);
+    assert.deepEqual(json(await server.app.inject({ url: '/api/remembered', headers: { cookie } })), [], 'nothing is kept unless asked');
+    await server.workspace.idle();
+    const remembered = await server.app.inject({ method: 'PUT', url, headers: { cookie }, payload: { segments: [corrected + ' '], remember: true } });
+    assert.equal(remembered.statusCode, 200, remembered.body);
+    await server.workspace.idle();
+    const kept = json(await server.app.inject({ url: '/api/remembered', headers: { cookie } }));
+    assert.equal(kept.length, 1);
+    assert.match(kept[0].target, /Greetings/);
+
+    const second = json(await upload(server, cookie, makeDocx())).id;
+    await finished(server, cookie, second);
+    assert.match(json(await server.app.inject({ url: `/api/jobs/${second}/paragraphs/1`, headers: { cookie } })).segments[0].target, /Greetings/);
+    const other = await signUp(server, 'bo@example.com');
+    assert.deepEqual(json(await server.app.inject({ url: '/api/remembered', headers: { cookie: other } })), [], 'kept per person');
+    assert.equal((await server.app.inject({ method: 'DELETE', url: `/api/remembered/${kept[0].id}`, headers: { cookie: other } })).statusCode, 404);
+
+    assert.equal((await server.app.inject({ method: 'DELETE', url: `${url}/edit`, headers: { cookie } })).statusCode, 200);
+    assert.deepEqual(json(await server.app.inject({ url: '/api/remembered', headers: { cookie } })), [], 'undo forgets it');
+    await server.workspace.idle();
+  } finally { await server.close(); }
+});
+
 test('public users without a key or company access cannot submit translations', async () => {
   const server = await startServer({ config: { demo: false } });
   try {

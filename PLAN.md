@@ -308,7 +308,7 @@ When a prerequisite is unavailable, record the exact missing dependency and affe
 
 ## Other backlog retained from the old plan
 
-- Shared phrases and cross-document remembered corrections are not wired into the server.
+- Remembered corrections are wired in (opt-in per save, listed and removable under Knowledge, forgotten on undo). Shared phrases across people are still not wired into the server.
 - Excel/TMX word-list import remains separate; CSV exists.
 - Personal-provider-key and administrator company-access changes were committed separately after Milestone 2. Offline tests cover encrypted storage, account isolation, administrator authorization, revocation and per-user quota accounting. Deployment still requires trusted ADMIN_EMAILS and a stable CREDENTIAL_ENCRYPTION_KEY; these checks do not qualify live providers.
 - Recovery-directory cleanup remains deferred. `generated/` is recovery material; consult `docs/adr/0001-merge-base.md` before cleanup.

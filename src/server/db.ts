@@ -180,6 +180,19 @@ async function setupSchema(database: DatabaseSync): Promise<void> {
       FOREIGN KEY (glossary_id) REFERENCES glossaries(id) ON DELETE CASCADE
     );
 
+    -- Corrections a person chose to remember for later documents; kept until they remove them.
+    CREATE TABLE IF NOT EXISTS remembered (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      from_lang TEXT NOT NULL,
+      to_lang TEXT NOT NULL,
+      source TEXT NOT NULL,
+      target TEXT NOT NULL,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (user_id, from_lang, to_lang, source),
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
     -- Numbers only, never text or names; kept when a document is deleted.
     CREATE TABLE IF NOT EXISTS usage (
       id TEXT PRIMARY KEY,

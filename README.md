@@ -46,6 +46,7 @@ The default check sends one 11-character Hungarian sentence to Romanian, uses on
 ## Limits and storage
 
 - Default compressed upload limit: 100 MiB; DOCX, PPTX and XLSX only. Additional ZIP/XML safety limits apply, so large or complex packages may be refused below that size.
+- Corrections saved with "Remember for future documents" are kept per person and language pair until removed under Knowledge or with the account. They are used before anything is sent to a translator.
 - Documents expire seven days after upload by default (`RETENTION_DAYS`). Deletion and account removal also remove stored document artifacts. Backups and provider-side retention are separate.
 - Defaults: two active jobs per user, ten submissions per rolling day, fifty queued jobs globally, two concurrent translations. These are configurable in `.env.example`.
 - Run one server replica with persistent SQLite and document storage. The shared provider ledger reserves character usage before requests. Do not run separate deployments against the same provider account and expect their local ledgers to coordinate.
@@ -73,7 +74,7 @@ Browser tests use an isolated demo server and spend no provider credits. An exis
 
 ## Current scope
 
-Cross-document remembered corrections/shared phrases, and Excel/TMX word-list import are unfinished. CSV word-list import/export is available. The `generated/` directory is recovery material, excluded from deployment. [PLAN.md](PLAN.md) tracks remaining release work.
+Shared phrases across people and Excel/TMX word-list import are unfinished. CSV word-list import/export is available. The `generated/` directory is recovery material, excluded from deployment. [PLAN.md](PLAN.md) tracks remaining release work.
 
 Realistic files still need to be opened and inspected in Word, PowerPoint and Excel. Automated synthetic round-trips do not establish Office compatibility for every document. A tiny Microsoft smoke check verifies credentials and basic translation, not document fidelity.
 

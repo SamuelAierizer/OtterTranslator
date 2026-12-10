@@ -6,7 +6,7 @@ import { checkEdit } from '../engine/judge.js';
 import type { Issue, TranslationReport } from '../engine/types.js';
 import { anchorName } from '../engine/formats/anchors.js';
 import { getDb } from './db.js';
-import { termsFor, termsIn } from './knowledge.js';
+import { forget, remember, termsFor, termsIn } from './knowledge.js';
 import type { Config } from './config.js';
 import { ParagraphLog, plainOf, publicOf, type PublicParagraph, type Stored } from './paragraphs.js';
 import { Lifecycle, jobLock, LifecycleError, type LifecycleAdapter, type TranslationData, type Artifact } from './lifecycle.js';
@@ -32,6 +32,10 @@ const parse = <T>(text: string | null | undefined, fallback: T): T => {
 };
 
 /** The words that apply to a document. */
+/** Pieces that have a translation written by a person. */
+const piecesOf = (segments: Array<{ source: string }>, targets: Array<string | null>): Array<{ source: string; target: string }> =>
+  segments.flatMap(({ source }, i) => (targets[i] === null ? [] : [{ source, target: targets[i]! }]));
+
 export const jobTerms = (job: Pick<Job, 'user_id' | 'from_lang' | 'to_lang' | 'glossaries'>) =>
   termsFor(job.user_id, job.from_lang, job.to_lang, job.glossaries ? parse<string[]>(job.glossaries, []) : null);
 
@@ -128,10 +132,10 @@ export class Workspace {
   }
 
   /** Records a correction. The pieces are checked first; nothing is changed when one is not acceptable. */
-  async correct(job: Job, position: number, texts: Array<string | null>, everywhere: boolean, expected?: unknown): Promise<{ changed: number; paragraph: PublicParagraph }> {
-    return this.edit(job, expected, fresh => this.correctOnce(fresh, position, texts, everywhere));
+  async correct(job: Job, position: number, texts: Array<string | null>, everywhere: boolean, expected?: unknown, keep = false): Promise<{ changed: number; paragraph: PublicParagraph }> {
+    return this.edit(job, expected, fresh => this.correctOnce(fresh, position, texts, everywhere, keep));
   }
-  private async correctOnce(job: Job, position: number, texts: Array<string | null>, everywhere: boolean): Promise<{ changed: number; paragraph: PublicParagraph }> {
+  private async correctOnce(job: Job, position: number, texts: Array<string | null>, everywhere: boolean, keep: boolean): Promise<{ changed: number; paragraph: PublicParagraph }> {
     const log = await this.writable(job);
     const item = log.get(position);
     if (!item || item.segments.length === 0) throw new WorkspaceError(404, item ? 'This paragraph can be read but not corrected.' : 'This paragraph does not exist.');
@@ -147,6 +151,8 @@ export class Workspace {
     });
     log.publish(updates);
     await this.keep(job, log);
+    const machine = item.machine ?? item.segments.map(({ target }) => target);
+    if (keep) await remember(job.user_id, { from: job.from_lang, to: job.to_lang }, piecesOf(item.segments, final.map((text, i) => (text === machine[i] ? null : text))));
     this.rebuild(job.id);
     return { changed: updates.length, paragraph: publicOf(log.get(position)!, this.anchor(job)(item.blockId)) };
   }
@@ -160,6 +166,7 @@ export class Workspace {
     const item = log.get(position);
     if (!item?.machine || item.state !== 'edited') throw new WorkspaceError(404, 'This paragraph has not been corrected.');
     const segments = item.segments.map((segment, i) => ({ source: segment.source, target: item.machine![i] }));
+    await forget(job.user_id, { from: job.from_lang, to: job.to_lang }, piecesOf(item.segments, item.segments.map(({ target }, i) => (target === item.machine![i] ? null : target))));
     log.publish([{ ...item, segments, machine: undefined, state: segments.every(({ target }) => target !== null) ? 'done' : 'kept', target: segments.every(({ target }) => target !== null) ? plainOf(segments.map(({ target }) => target).join(' ')) : item.source }]);
     await this.keep(job, log);
     this.rebuild(job.id);

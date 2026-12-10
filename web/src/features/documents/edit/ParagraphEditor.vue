@@ -35,6 +35,7 @@ const problem = ref<string | null>(null);
 const failed = ref<string | null>(null);
 const saving = ref(false);
 const everywhere = ref(false);
+const remember = ref(false);
 const path = computed(() => `/api/jobs/${props.jobId}/paragraphs/${props.position}`);
 
 let turn = 0;
@@ -86,7 +87,7 @@ async function act(request: () => Promise<SaveAnswer>): Promise<boolean> {
   } finally { saving.value = false; }
 }
 const canSave = computed(() => dirty.value && !incomplete.value && !saving.value);
-const save = (): Promise<boolean> => act(() => api<SaveAnswer>(path.value, { method: 'PUT', body: { revision: opened.value?.revision, segments: texts.value, remember: false, everywhere: everywhere.value } }));
+const save = (): Promise<boolean> => act(() => api<SaveAnswer>(path.value, { method: 'PUT', body: { revision: opened.value?.revision, segments: texts.value, remember: remember.value, everywhere: everywhere.value } }));
 const undo = (): Promise<boolean> => act(() => api<SaveAnswer>(`${path.value}/edit`, { method: 'DELETE', body: { revision: opened.value?.revision } }));
 async function saveAndGoOn(): Promise<void> {
   if (saving.value || incomplete.value) return;
@@ -141,7 +142,7 @@ function addTerm(): void {
 
       <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
         <Checkbox v-if="opened.same" v-model="everywhere" :label="`Also change ${plural(opened.same, 'identical place')}`" />
-        <p class="text-xs text-muted-foreground">Corrections apply to this document. Reuse in future documents is not available yet.</p>
+        <Checkbox v-model="remember" label="Remember for future documents" />
         <div class="ml-auto flex flex-wrap items-center gap-1.5">
           <Button variant="ghost" size="sm" class="text-muted-foreground" @mousedown.prevent @click="addTerm"><BookPlus /> Add a term</Button>
           <Button v-if="dirty" variant="ghost" size="sm" @click="discard">Discard</Button>

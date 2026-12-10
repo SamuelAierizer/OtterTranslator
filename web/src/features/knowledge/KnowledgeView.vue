@@ -17,6 +17,7 @@ import PageFrame from '@/shell/PageFrame.vue';
 import CreateListDialog from './CreateListDialog.vue';
 import EditTermDialog from './EditTermDialog.vue';
 import ImportWordsDialog from './ImportWordsDialog.vue';
+import RememberedCorrections from './RememberedCorrections.vue';
 import { glossaries, glossariesError, refreshGlossaries, type Glossary, type Term } from './store';
 
 const selectedId = ref<string | null>(null);
@@ -151,6 +152,8 @@ async function removeList(): Promise<void> {
         </template>
       </Island>
     </div>
+
+    <RememberedCorrections />
 
     <CreateListDialog v-if="creating" v-model:open="creating" @created="selectedId = $event" />
     <EditTermDialog v-if="editing && selected" v-model:open="editing" :list="selected" :term="edited" :terms="terms ?? []" @saved="changed" />

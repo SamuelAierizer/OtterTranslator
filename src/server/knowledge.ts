@@ -2,6 +2,7 @@
 import { randomUUID } from 'crypto';
 import { getDb } from './db.js';
 import { TermList, type Term } from '../engine/terms.js';
+import { neutralSentence } from '../engine/sentences.js';
 
 export interface Glossary { id: string; name: string; from_lang: string; to_lang: string; terms: number }
 export interface StoredTerm { id: string; source: string; target: string; wrong: string[]; checkOnly: boolean; note: string }
@@ -140,4 +141,43 @@ export async function termsIn(userId: string, from: string, to: string, chosen: 
   const notes = new Map((await getDb().all<{ source: string; note: string }>(
     `SELECT t.source, t.note FROM terms t JOIN glossaries g ON g.id=t.glossary_id WHERE g.user_id=? AND g.from_lang=? AND g.to_lang=?`, [userId, from, to])).map((row) => [row.source.toLowerCase(), row.note]));
   return present.map((term) => ({ source: term.source, target: term.target, note: notes.get(term.source.toLowerCase()) ?? '' }));
+}
+
+/** A correction kept for later documents. Source and target are stored with neutral marker numbers. */
+export interface Remembered { id: string; from_lang: string; to_lang: string; source: string; target: string; created_at: string }
+interface Pair { from: string; to: string }
+
+/** Keeps corrected pieces for later documents, replacing what was kept for the same source. */
+export async function remember(userId: string, { from, to }: Pair, pieces: Array<{ source: string; target: string }>): Promise<void> {
+  for (const { source, target } of pieces) {
+    const neutral = neutralSentence(source);
+    await getDb().run(
+      `INSERT INTO remembered (id,user_id,from_lang,to_lang,source,target) VALUES (?,?,?,?,?,?)
+       ON CONFLICT (user_id,from_lang,to_lang,source) DO UPDATE SET target=excluded.target, created_at=CURRENT_TIMESTAMP`,
+      [randomUUID(), userId, from, to, neutral.text, neutral.toNeutral(target)]);
+  }
+}
+
+/** Forgets pieces that were kept with exactly this translation; another one kept since stays. */
+export async function forget(userId: string, { from, to }: Pair, pieces: Array<{ source: string; target: string }>): Promise<void> {
+  for (const { source, target } of pieces) {
+    const neutral = neutralSentence(source);
+    await getDb().run('DELETE FROM remembered WHERE user_id=? AND from_lang=? AND to_lang=? AND source=? AND target=?', [userId, from, to, neutral.text, neutral.toNeutral(target)]);
+  }
+}
+
+/** What the translation engine asks with a neutral source. */
+export function rememberedFor(userId: string, { from, to }: Pair): { get(text: string): Promise<string | undefined> } {
+  return {
+    get: async (text) => (await getDb().get<{ target: string }>('SELECT target FROM remembered WHERE user_id=? AND from_lang=? AND to_lang=? AND source=?', [userId, from, to, text]))?.target,
+  };
+}
+
+export async function listRemembered(userId: string): Promise<Remembered[]> {
+  return getDb().all<Remembered>('SELECT id, from_lang, to_lang, source, target, created_at FROM remembered WHERE user_id=? ORDER BY created_at DESC, source COLLATE NOCASE', [userId]);
+}
+
+export async function removeRemembered(userId: string, id: string): Promise<void> {
+  const removed = await getDb().get<{ id: string }>('DELETE FROM remembered WHERE id=? AND user_id=? RETURNING id', [id, userId]);
+  if (!removed) throw new KnowledgeError(404, 'This remembered correction was not found.');
 }

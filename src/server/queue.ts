@@ -8,6 +8,7 @@ import { getDb } from './db.js';
 import type { Config } from './config.js';
 import { ParagraphLog } from './paragraphs.js';
 import { jobTerms, type Workspace } from './workspace.js';
+import { rememberedFor } from './knowledge.js';
 import type { Job, QuotaStore } from './types.js';
 
 const FAILURE_TEXT: Record<string, string> = {
@@ -106,6 +107,7 @@ export class JobQueue {
         backendImpl,
         quota: this.quotaStore,
         terms: await jobTerms(job),
+        sentences: rememberedFor(job.user_id, { from: job.from_lang, to: job.to_lang }),
         verify: !this.config.demo && await companyAccess(user) && process.env.ENABLE_LLM_REVIEW === 'true',
         onParagraphs: (paragraphs) => { log.publish(paragraphs); log.reading = false; },
         onReport: (made) => { report = made; },

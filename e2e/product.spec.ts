@@ -51,11 +51,21 @@ test('create an account, translate each kind of file, read, correct and download
         const response = await page.request.get(`/api/download/${jobId}`);
         return response.ok() ? new AdmZip(await response.body()).readAsText('word/document.xml') : 'Greetings from the browser test.';
       }).not.toContain('Greetings from the browser test.');
+      await page.locator('[data-paragraph="1"]').click();
+      await editor.fill('Remembered greetings.');
+      await page.getByRole('checkbox', { name: 'Remember for future documents' }).check();
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Undo correction' })).toBeVisible();
     }
     const download = page.waitForEvent('download');
     await page.getByRole('link', { name: /Download/ }).click();
     expect((await download).suggestedFilename()).toMatch(/-ro\.(docx|pptx|xlsx)$/);
   }
+  await page.goto('/knowledge');
+  const remembered = page.getByRole('list', { name: 'Remembered corrections' });
+  await expect(remembered).toContainText('Remembered greetings.');
+  await remembered.getByRole('button', { name: /Forget the correction/ }).click();
+  await expect(remembered).toHaveCount(0);
   await page.goto('/documents/new');
   const documents = page.getByRole('link', { name: /report|deck|budget/ });
   await expect(documents).toHaveCount(3);
