@@ -3,7 +3,7 @@ import { CharacterRateLimiter, type Pacer } from '../rate-limit.js';
 import { InMemoryQuotaStore, QuotaLedger } from '../quota.js';
 import type { QuotaStore } from '../types.js';
 import { translatePacked } from './batching.js';
-import { fromMarkup, toMarkup } from './markup.js';
+import { fromMarkup, sendByMode, toMarkup } from './markup.js';
 import { providerRequest } from './request.js';
 import { normalizeTranslation } from '../tags.js';
 import { withoutAnnotations, type TermList } from '../terms.js';
@@ -58,17 +58,8 @@ export class MicrosoftTranslatorBackend implements TranslationBackend {
     const replies = await translatePacked(texts, 30_000, 1000, async batch => {
       if (!this.apiKey) throw new Error('MS_TRANSLATOR_KEY not configured');
       // Markers only survive HTML mode, but sentence lengths only come back in plain mode.
-      const sent = batch.map(toMarkup);
-      const html = batch.map((text, i) => sent[i] !== text);
-      const result: Array<string | Reply | undefined> = new Array(batch.length);
-      for (const mode of [false, true]) {
-        const indexes = batch.flatMap((_, i) => (html[i] === mode ? [i] : []));
-        if (!indexes.length) continue;
-        const replies = await this.request(indexes.map((i) => sent[i]), from, to, mode, signal);
-        if (!Array.isArray(replies) || replies.length !== indexes.length) return [];
-        indexes.forEach((index, n) => { result[index] = replyFrom(batch[index], sent[index], replies[n]?.translations?.[0]); });
-      }
-      return result;
+      return sendByMode(batch, (texts, html) => this.request(texts, from, to, html, signal),
+        (source, sent, item: any) => replyFrom(source, sent, item?.translations?.[0]));
     }, signal);
     return replies.map((reply, i) => (texts[i] === plain[i] ? reply : withoutAnnotations(typeof reply === 'string' ? reply : reply.text)));
   }

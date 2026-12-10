@@ -37,3 +37,16 @@ test('Microsoft keeps plain paragraphs in plain mode and preserves order across 
     assert.deepEqual(modes, [null, 'html']);
   } finally { globalThis.fetch = saved; }
 });
+
+test('Google sends marked paragraphs as HTML and plain ones as text', async () => {
+  const { GoogleCloudTranslationBackend } = await import('../src/engine/backends/google-cloud.ts');
+  const saved = fetch; const formats: string[] = [];
+  globalThis.fetch = (async (_url, init) => {
+    const body = JSON.parse(String(init!.body)); formats.push(body.format);
+    return Response.json({ data: { translations: body.q.map((text: string) => ({ translatedText: text.replace('b', 'B').replace('&amp;', '&amp;amp;') })) } });
+  }) as typeof fetch;
+  try {
+    assert.deepEqual(await new GoogleCloudTranslationBackend('key').translateBatch(['a', '[h1]b &[/h1]'], 'en', 'hu'), ['a', '[h1]B &amp;[/h1]']);
+    assert.deepEqual(formats, ['text', 'html']);
+  } finally { globalThis.fetch = saved; }
+});
